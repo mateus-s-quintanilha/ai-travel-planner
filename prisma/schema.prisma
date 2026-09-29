@@ -1,0 +1,71 @@
+// TripCraft AI — Phase 0 data models
+// SQLite in dev (see HANDOFF.md locked decision #1). SQLite has no enums or
+// JSON columns, so structured payloads are stored as strings and validated
+// with the Zod schemas in src/lib/schemas/trip.ts — the single source of
+// truth. Postgres migration (Phase 4 deploy) keeps these columns as jsonb.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  trips     Trip[]
+}
+
+model Trip {
+  id            String   @id @default(cuid())
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id])
+  /// Serialized TripRequest (Zod-validated at the edges)
+  requestJson   String
+  /// Serialized Itinerary for the latest revision (null until planned)
+  itineraryJson String?
+  /// draft | planning | completed | failed
+  status        String   @default("draft")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  snapshots     PriceSnapshot[]
+  evalRuns      EvalRun[]
+
+  @@index([userId])
+}
+
+model PriceSnapshot {
+  id          String   @id @default(cuid())
+  tripId      String?
+  trip        Trip?    @relation(fields: [tripId], references: [id])
+  /// "mock" | "amadeus" — provider abstraction (HANDOFF.md locked decision #8)
+  provider    String
+  /// "flight" | "hotel"
+  kind        String
+  payloadJson String
+  checkedAt   DateTime @default(now())
+  /// Prices go stale — UI shows "checked Xh ago" (project plan §2)
+  ttlMinutes  Int      @default(120)
+
+  @@index([tripId])
+}
+
+model EvalRun {
+  id           String  @id @default(cuid())
+  tripId       String?
+  trip         Trip?   @relation(fields: [tripId], references: [id])
+  /// Itinerary revision this report refers to (0 = first pass)
+  revision     Int     @default(0)
+  overallScore Float
+  passed       Boolean @default(false)
+  /// Serialized EvaluationReport (scores + issues[].fix)
+  reportJson   String
+  createdAt    DateTime @default(now())
+
+  @@index([tripId])
+}
