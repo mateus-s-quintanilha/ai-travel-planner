@@ -31,12 +31,22 @@ model Trip {
   itineraryJson String?
   /// draft | planning | completed | failed
   status        String   @default("draft")
+  /// "gemini" | "groq" | "mock" — engine that served the latest itinerary
+  /// (provenance line, Phase 1 spec FR-017; "mock" drives the demo-mode banner)
+  engineUsed               String?
+  /// Generation cost in thousandths of a cent (4821 = 4.821¢ = $0.04821).
+  /// Integer per locked decision #4 (exact money — no floats).
+  generationCostMilliCents Int?
+  /// Previous Trip id when this row is a regeneration — append-only
+  /// versioning, newest first via supersedesId chain (Phase 1 FR-021)
+  supersedesId  String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   snapshots     PriceSnapshot[]
   evalRuns      EvalRun[]
 
   @@index([userId])
+  @@index([supersedesId])
 }
 
 model PriceSnapshot {
