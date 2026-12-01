@@ -44,3 +44,8 @@ prisma/dev.db-journal
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# spec-kit artifacts — kept local for the spec workflow, never published
+/specs/
+/.specify/
+/.claude/
