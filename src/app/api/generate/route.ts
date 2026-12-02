@@ -137,6 +137,11 @@ export async function handleGenerate(
           generationCostMilliCents: planned.usage.costMilliCents,
         });
 
+        // The validated plan is the last `partial` the client renders: it adds the
+        // recomputed costBreakdown + budgetVerdict the streamed chunks never carry,
+        // so a client that only reads the stream still ends with the real totals.
+        send({ type: "partial", data: planned.itinerary });
+
         send({
           type: "done",
           tripId,
