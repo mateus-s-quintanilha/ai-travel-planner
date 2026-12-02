@@ -28,7 +28,7 @@ export function usePlaceSuggestions(query: string, enabled: boolean): {
       fetch(`/api/places?q=${encodeURIComponent(term)}`, { signal: controller.signal })
         .then((response) => (response.ok ? response.json() : { places: [] }))
         .then((body: { places?: PlaceSuggestion[] }) => {
-          setPlaces(Array.isArray(body.places) ? body.places : []);
+          if (!controller.signal.aborted) setPlaces(Array.isArray(body.places) ? body.places : []);
         })
         .catch(() => {
           if (!controller.signal.aborted) setPlaces([]);
