@@ -170,6 +170,22 @@ describe("generateWithFailover", () => {
     expect(groq.calls).toBe(1);
   });
 
+  it("forwards repair issues from a previous attempt to the engine", async () => {
+    const seen: Array<string[] | undefined> = [];
+    const engine: PlanEngine = {
+      id: "mock",
+      model: "mock-model",
+      async *generate(_request, options): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        seen.push(options?.repairIssues);
+        return resultFor("mock", true);
+      },
+    };
+
+    await generateWithFailover([engine], request, { repairIssues: ["days.0: too many activities"] });
+
+    expect(seen).toEqual([["days.0: too many activities"]]);
+  });
+
   it("throws when the chain is empty", async () => {
     await expect(generateWithFailover([], request)).rejects.toMatchObject({ kind: "unknown" });
   });

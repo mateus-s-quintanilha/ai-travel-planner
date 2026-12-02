@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { EngineError, type EngineResult } from "@/lib/engines/types";
+import {
+  EngineError,
+  type EngineResult,
+  type ItineraryChunk,
+  type PlanEngine,
+} from "@/lib/engines/types";
 import {
   traceGeneration,
+  tracedEngine,
   type GenerationEnd,
   type GenerationParent,
 } from "@/lib/observability/trace";
@@ -26,6 +32,54 @@ function fakeParent() {
   };
   return { parent, generation, ends };
 }
+
+describe("tracedEngine", () => {
+  it("forwards chunks and results, recording one span per engine attempt", async () => {
+    const { parent, generation, ends } = fakeParent();
+    const engine: PlanEngine = {
+      id: "mock",
+      model: "deterministic-mock",
+      async *generate(): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        yield { index: 0, partial: { days: [] } };
+        return successResult;
+      },
+    };
+
+    const chunks: ItineraryChunk[] = [];
+    const stream = tracedEngine(engine, parent).generate({} as never);
+    let step = await stream.next();
+    while (!step.done) {
+      chunks.push(step.value);
+      step = await stream.next();
+    }
+
+    expect(chunks).toHaveLength(1);
+    expect(step.value).toBe(successResult);
+    expect(generation).toHaveBeenCalledWith(expect.objectContaining({ name: "generate:mock" }));
+    expect(ends[0].usage).toEqual({ input: 10, output: 20, total: 30 });
+  });
+
+  it("records the failure kind and rethrows unchanged", async () => {
+    const { parent, ends } = fakeParent();
+    const failure = new EngineError("rate_limited", "Rate limited (429)", { engineId: "gemini" });
+    const engine: PlanEngine = {
+      id: "gemini",
+      model: "gemini-2.5-flash",
+      // eslint-disable-next-line require-yield
+      async *generate(): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        throw failure;
+      },
+    };
+
+    await expect(tracedEngine(engine, parent).generate({} as never).next()).rejects.toBe(failure);
+    expect(ends[0]).toMatchObject({ level: "ERROR", metadata: { errorKind: "rate_limited" } });
+  });
+
+  it("returns the engine untouched when tracing is off", () => {
+    const engine = { id: "mock", model: "m" } as PlanEngine;
+    expect(tracedEngine(engine, null)).toBe(engine);
+  });
+});
 
 describe("traceGeneration", () => {
   it("records a successful attempt with tokens and cost", async () => {

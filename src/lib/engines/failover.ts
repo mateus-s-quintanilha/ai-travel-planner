@@ -26,6 +26,8 @@ export type Sleep = (ms: number) => Promise<void>;
 
 export interface FailoverOptions {
   signal?: AbortSignal;
+  /** Validation issues from a previous attempt, forwarded to the engine (T008 repair loop). */
+  repairIssues?: string[];
   sleep?: Sleep;
   /** Jitter source in [0, 1); defaults to Math.random. */
   random?: () => number;
@@ -64,10 +66,13 @@ export async function generateWithFailover(
   for (const engine of engines) {
     let forwarded = false;
     try {
-      return await drainEngine(engine.generate(request, { signal: options.signal }), (chunk) => {
-        forwarded = true;
-        options.onChunk?.(chunk);
-      });
+      return await drainEngine(
+        engine.generate(request, { signal: options.signal, repairIssues: options.repairIssues }),
+        (chunk) => {
+          forwarded = true;
+          options.onChunk?.(chunk);
+        },
+      );
     } catch (caught) {
       const error = caught instanceof EngineError ? caught : fromAiSdkError(caught, engine.id);
 

@@ -4,7 +4,14 @@
 // or a failing tracer never changes the result or the error of the attempt.
 
 import type { EngineId } from "@/lib/env";
-import { isEngineError, type EngineResult } from "@/lib/engines/types";
+import {
+  isEngineError,
+  type EngineResult,
+  type GenerateOptions,
+  type ItineraryChunk,
+  type PlanEngine,
+} from "@/lib/engines/types";
+import type { TripRequest } from "@/lib/schemas/trip";
 
 /** The subset of a Langfuse trace this helper needs (keeps it testable without the SDK). */
 export interface GenerationParent {
@@ -68,6 +75,69 @@ export async function traceGeneration(
     });
     throw error;
   }
+}
+
+/**
+ * Wraps an engine so the failover chain (T010) records one span per engine attempt:
+ * which engine ran, which engine served, tokens, cost, and the failure kind. The
+ * wrapper forwards chunks and results untouched; tracing stays best-effort.
+ */
+export function tracedEngine(
+  engine: PlanEngine,
+  parent: GenerationParent | null | undefined,
+): PlanEngine {
+  if (!parent) return engine;
+
+  return {
+    id: engine.id,
+    model: engine.model,
+    async *generate(
+      request: TripRequest,
+      options?: GenerateOptions,
+    ): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+      const span = openGeneration({ engineId: engine.id, model: engine.model, parent });
+      const startedAt = new Date();
+
+      try {
+        const source = engine.generate(request, options);
+        let step = await source.next();
+        while (!step.done) {
+          yield step.value;
+          step = await source.next();
+        }
+
+        const result = step.value;
+        closeGeneration(span, {
+          endTime: new Date(),
+          output: { engineUsed: result.engineUsed, demoMode: result.demoMode },
+          usage: {
+            input: result.usage.inputTokens,
+            output: result.usage.outputTokens,
+            total: result.usage.totalTokens,
+          },
+          metadata: {
+            outcome: "success",
+            costMilliCents: result.usage.costMilliCents,
+            durationMs: Date.now() - startedAt.getTime(),
+          },
+        });
+        return result;
+      } catch (error) {
+        closeGeneration(span, {
+          endTime: new Date(),
+          level: "ERROR",
+          statusMessage: error instanceof Error ? error.message : "Unknown engine failure",
+          metadata: {
+            outcome: "error",
+            errorKind: isEngineError(error) ? error.kind : "unknown",
+            aborted: isEngineError(error) ? error.aborted : false,
+            durationMs: Date.now() - startedAt.getTime(),
+          },
+        });
+        throw error;
+      }
+    },
+  };
 }
 
 type OpenSpan = { end(body: GenerationEnd): unknown } | null;
