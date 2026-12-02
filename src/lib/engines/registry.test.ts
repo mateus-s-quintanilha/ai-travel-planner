@@ -41,12 +41,13 @@ describe("buildEngineRegistry", () => {
     expect(ids(registry.engines)).toEqual(["mock"]);
   });
 
-  it("uses the real default factories: mock is constructed, keyed providers are skipped", () => {
-    const registry = buildEngineRegistry({ GEMINI_API_KEY: "g" });
-    expect(ids(registry.engines)).toEqual(["mock"]);
-    expect(registry.warnings).toEqual([
-      'No adapter available for engine "gemini" — skipped',
-    ]);
+  it("uses the real default factories: keyed gemini is constructed, unkeyed gemini is skipped", () => {
+    const keyed = buildEngineRegistry({ LLM_PROVIDER_CHAIN: "gemini,mock", GEMINI_API_KEY: "g" });
+    expect(ids(keyed.engines)).toEqual(["gemini", "mock"]);
+    expect(keyed.warnings).toEqual([]);
+
+    const unkeyed = buildEngineRegistry({ LLM_PROVIDER_CHAIN: "gemini,mock" });
+    expect(ids(unkeyed.engines)).toEqual(["mock"]);
     expect(DEFAULT_ENGINE_FACTORIES.mock).toBeDefined();
   });
 
