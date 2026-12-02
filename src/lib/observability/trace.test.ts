@@ -65,7 +65,6 @@ describe("tracedEngine", () => {
     const engine: PlanEngine = {
       id: "gemini",
       model: "gemini-2.5-flash",
-      // eslint-disable-next-line require-yield
       async *generate(): AsyncGenerator<ItineraryChunk, EngineResult, void> {
         throw failure;
       },
