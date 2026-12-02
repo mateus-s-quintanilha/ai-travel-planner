@@ -2,6 +2,7 @@
 // the planner output is overwritten with values recomputed here (research R7).
 // All money is integer minor units (cents).
 
+import { formatMoney } from "@/lib/format/money";
 import type { Itinerary, PriceBand, TripRequest } from "@/lib/schemas/trip";
 import type { z } from "zod";
 
@@ -115,11 +116,4 @@ export function computeBudgetVerdict(
   }
 
   return { fits, explanation };
-}
-
-function formatMoney(minor: number, currency: string): string {
-  return new Intl.NumberFormat("en-IE", {
-    style: "currency",
-    currency,
-  }).format(minor / 100);
 }
