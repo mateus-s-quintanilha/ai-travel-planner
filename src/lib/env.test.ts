@@ -21,7 +21,7 @@ describe("resolveEngineChain", () => {
     expect(chain.map((e) => e.id)).toEqual(["gemini", "groq", "mock"]);
     expect(chain[0]).toEqual({
       id: "gemini",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       hasApiKey: true,
     });
     expect(warnings).toEqual([]);

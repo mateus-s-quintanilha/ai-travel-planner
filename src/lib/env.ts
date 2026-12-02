@@ -9,9 +9,10 @@ export type EngineId = (typeof ENGINE_IDS)[number];
 const DEFAULT_CHAIN = "gemini,groq,mock";
 
 /** Planner-step model IDs. Groq default reflects the Aug 2026 free-tier
- * decommission of llama-3.3-70b-versatile (research R4). */
+ * decommission of llama-3.3-70b-versatile (research R4); Gemini default reflects
+ * the retirement of gemini-2.5-flash for new API keys (404 NOT_FOUND, Dec 2026). */
 const DEFAULT_MODELS: Record<EngineId, string> = {
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.5-flash-lite",
   groq: "openai/gpt-oss-120b",
   mock: "deterministic-mock",
 };
