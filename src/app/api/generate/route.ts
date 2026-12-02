@@ -11,7 +11,8 @@ import { db } from "@/lib/db";
 import type { EngineId } from "@/lib/env";
 import { generateWithFailover } from "@/lib/engines/failover";
 import { buildEngineRegistry } from "@/lib/engines/registry";
-import { isEngineError, type PartialItinerary, type PlanEngine } from "@/lib/engines/types";
+import { isEngineError, type PlanEngine } from "@/lib/engines/types";
+import type { GenerateErrorCode, GenerateEvent } from "@/lib/generate-contract";
 import { flushTraces, startTrace } from "@/lib/observability/langfuse";
 import { tracedEngine, type GenerationParent } from "@/lib/observability/trace";
 import { TripRequest } from "@/lib/schemas/trip";
@@ -19,19 +20,8 @@ import { TripRequest } from "@/lib/schemas/trip";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export type GenerateErrorCode = "all_engines_failed" | "validation_failed" | "midstream_interrupted";
-
-export type GenerateEvent =
-  | { type: "meta"; engineChain: EngineId[] }
-  | { type: "partial"; data: PartialItinerary }
-  | {
-      type: "done";
-      tripId: string;
-      engine: EngineId;
-      costMilliCents: number;
-      demoMode: boolean;
-    }
-  | { type: "error"; code: GenerateErrorCode; message: string };
+// The wire contract is shared with the client stream reader (T014).
+export type { GenerateErrorCode, GenerateEvent };
 
 /** Persistence seam: the Trip row's status transitions (planning → completed | failed). */
 export interface TripStore {
