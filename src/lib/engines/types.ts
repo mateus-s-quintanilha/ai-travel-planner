@@ -39,6 +39,11 @@ export interface EngineErrorOptions {
   statusCode?: number;
   /** Client disconnected / generation cancelled: never fail over on this. */
   aborted?: boolean;
+  /**
+   * The model's output could not be parsed or validated against the contract.
+   * Transient: failover re-runs the same engine once before the error surfaces.
+   */
+  parseFailure?: boolean;
   cause?: unknown;
 }
 
@@ -49,6 +54,7 @@ export class EngineError extends Error {
   readonly statusCode?: number;
   readonly engineId?: EngineId;
   readonly aborted: boolean;
+  readonly parseFailure: boolean;
 
   constructor(kind: EngineFailureKind, message: string, options: EngineErrorOptions = {}) {
     super(message);
@@ -59,6 +65,7 @@ export class EngineError extends Error {
     this.statusCode = options.statusCode;
     this.engineId = options.engineId;
     this.aborted = options.aborted ?? false;
+    this.parseFailure = options.parseFailure ?? false;
     if (options.cause !== undefined) this.cause = options.cause;
   }
 
@@ -70,6 +77,7 @@ export class EngineError extends Error {
       retryAfterMs: this.retryAfterMs,
       statusCode: this.statusCode,
       aborted: this.aborted,
+      parseFailure: this.parseFailure,
       cause: this.cause,
     });
   }
@@ -143,7 +151,7 @@ export function fromAiSdkError(error: unknown, engineId?: EngineId): EngineError
     return new EngineError(
       "invalid_request",
       `Model output failed the itinerary contract: ${error.message}`,
-      { engineId, retryable: true, cause: error },
+      { engineId, retryable: true, parseFailure: true, cause: error },
     );
   }
 

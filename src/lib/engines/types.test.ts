@@ -75,6 +75,8 @@ describe("fromAiSdkError", () => {
     const err = fromAiSdkError(apiError(400));
     expect(err.kind).toBe("invalid_request");
     expect(err.retryable).toBe(false);
+    // A provider rejection is not a parse failure: failover must not re-run the engine.
+    expect(err.parseFailure).toBe(false);
   });
 
   it("treats 408/409/425 as retryable invalid_request", () => {
@@ -142,6 +144,7 @@ describe("fromAiSdkError", () => {
       const err = fromAiSdkError(failure);
       expect(err.kind).toBe("invalid_request");
       expect(err.retryable).toBe(true);
+      expect(err.parseFailure).toBe(true);
     }
   });
 

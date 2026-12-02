@@ -2,6 +2,8 @@
 // Walks the engine chain in order (locked decision #13, FR-011):
 // - Advance to the next engine only on rate_limited or auth failures, and only
 //   before the first chunk has been forwarded to the client.
+// - A parse failure (the model wrote nothing usable) re-runs the same engine once
+//   when no chunk has been forwarded yet; the client never sees the retry.
 // - After the first chunk, never switch engines; the error surfaces to the user.
 // - Retry-After is honored only when it would actually wait, with ±20% jitter.
 // - When the chain is exhausted, the mock (always last in the chain) serves the
@@ -20,6 +22,9 @@ import type { TripRequest } from "@/lib/schemas/trip";
 
 /** Waits longer than this are not worth holding the request for; fail over instead. */
 export const MAX_RETRY_WAIT_MS = 2_000;
+
+/** Total attempts per engine when its output fails to parse: the first run + one retry. */
+export const MAX_PARSE_ATTEMPTS = 2;
 
 /** Waiter injected so tests run instantly; production uses setTimeout. */
 export type Sleep = (ms: number) => Promise<void>;
@@ -47,7 +52,8 @@ export function jitterWait(ms: number, random: () => number): number {
 
 /**
  * Runs the chain until an engine succeeds. Throws only if the chain has no engine
- * that can serve the request, or if an error surfaces after the first chunk.
+ * that can serve the request, or if an error surfaces after the first chunk. A parse
+ * failure retries the same engine once before the error is reported.
  */
 export async function generateWithFailover(
   engines: PlanEngine[],
@@ -64,29 +70,40 @@ export async function generateWithFailover(
   let lastError: EngineError | undefined;
 
   for (const engine of engines) {
-    let forwarded = false;
-    try {
-      return await drainEngine(
-        engine.generate(request, { signal: options.signal, repairIssues: options.repairIssues }),
-        (chunk) => {
-          forwarded = true;
-          options.onChunk?.(chunk);
-        },
-      );
-    } catch (caught) {
-      const error = caught instanceof EngineError ? caught : fromAiSdkError(caught, engine.id);
+    for (let attempt = 1; ; attempt++) {
+      let forwarded = false;
+      try {
+        return await drainEngine(
+          engine.generate(request, { signal: options.signal, repairIssues: options.repairIssues }),
+          (chunk) => {
+            forwarded = true;
+            options.onChunk?.(chunk);
+          },
+        );
+      } catch (caught) {
+        const error = caught instanceof EngineError ? caught : fromAiSdkError(caught, engine.id);
 
-      // Mid-stream failures and cancellations never switch engines.
-      if (forwarded || error.aborted) throw error;
+        // Mid-stream failures and cancellations never retry or switch engines.
+        if (forwarded || error.aborted) throw error;
 
-      if (!shouldFailOver(error)) throw error;
+        // Nothing reached the client and the model produced unusable output: re-run the
+        // same engine once before giving up (the retry is invisible to the stream).
+        if (error.parseFailure && attempt < MAX_PARSE_ATTEMPTS) continue;
 
-      lastError = error;
-      options.onFailover?.(engine.id, error);
+        if (!shouldFailOver(error)) throw error;
 
-      // Honor a short Retry-After before moving on; otherwise switch immediately.
-      if (error.retryAfterMs !== undefined && error.retryAfterMs > 0 && error.retryAfterMs <= MAX_RETRY_WAIT_MS) {
-        await sleep(jitterWait(error.retryAfterMs, random));
+        lastError = error;
+        options.onFailover?.(engine.id, error);
+
+        // Honor a short Retry-After before moving on; otherwise switch immediately.
+        if (
+          error.retryAfterMs !== undefined &&
+          error.retryAfterMs > 0 &&
+          error.retryAfterMs <= MAX_RETRY_WAIT_MS
+        ) {
+          await sleep(jitterWait(error.retryAfterMs, random));
+        }
+        break;
       }
     }
   }
