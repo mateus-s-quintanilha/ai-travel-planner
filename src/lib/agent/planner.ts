@@ -62,9 +62,12 @@ export interface PlannedItinerary {
   attempts: number;
 }
 
-/** Wraps a PlanEngine as a PlanRun. The engine contract takes no prompt yet. */
+/** Wraps a PlanEngine as a PlanRun, passing repair issues through to the adapter. */
 export function engineRunner(engine: PlanEngine, signal?: AbortSignal): PlanRun {
-  return (request) => drainEngine(engine.generate(request, { signal }));
+  return (request, repair) =>
+    drainEngine(
+      engine.generate(request, { signal, repairIssues: repair?.issues }),
+    );
 }
 
 export async function planItinerary(request: TripRequest, run: PlanRun): Promise<PlannedItinerary> {

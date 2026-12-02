@@ -5,14 +5,21 @@
 // tests can use fakes; the real table only lists engines that have an adapter.
 
 import { resolveEngineChain, type EngineId, type ResolvedEngine } from "@/lib/env";
+import { createGeminiEngine } from "@/lib/engines/gemini";
+import { createGroqEngine } from "@/lib/engines/groq";
 import { MockProvider } from "@/lib/engines/mock";
 import type { PlanEngine } from "@/lib/engines/types";
 
-export type EngineFactory = (resolved: ResolvedEngine) => PlanEngine;
+export type EngineFactory = (
+  resolved: ResolvedEngine,
+  env: Record<string, string | undefined>,
+) => PlanEngine;
 
-/** Engines that can be constructed right now. Gemini/Groq adapters arrive in T009. */
+/** Engines that can be constructed right now. Each keyed engine reads its key from env. */
 export const DEFAULT_ENGINE_FACTORIES: Partial<Record<EngineId, EngineFactory>> = {
   mock: () => new MockProvider(),
+  gemini: (resolved, env) => createGeminiEngine(resolved, env.GEMINI_API_KEY ?? ""),
+  groq: (resolved, env) => createGroqEngine(resolved, env.GROQ_API_KEY ?? ""),
 };
 
 export interface EngineRegistry {
@@ -36,7 +43,7 @@ export function buildEngineRegistry(
       warnings.push(`No adapter available for engine "${resolved.id}" — skipped`);
       continue;
     }
-    engines.push(factory(resolved));
+    engines.push(factory(resolved, env));
   }
 
   return { engines, requested, warnings };

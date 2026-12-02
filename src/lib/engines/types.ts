@@ -259,6 +259,8 @@ export interface ItineraryChunk {
 
 export interface GenerateOptions {
   signal?: AbortSignal;
+  /** Validation issues from the previous attempt; adapters feed them back to the model. */
+  repairIssues?: string[];
 }
 
 export interface PlanEngine {

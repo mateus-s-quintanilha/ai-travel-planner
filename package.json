@@ -15,6 +15,7 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@ai-sdk/google": "4.0.85",
     "@ai-sdk/openai": "^4.0.81",
     "@prisma/client": "^6.19.3",
     "ai": "^7.0.122",
