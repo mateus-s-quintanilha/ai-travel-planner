@@ -142,6 +142,35 @@ describe("POST /api/generate", () => {
     expect(JSON.parse(String(stored?.itineraryJson))).toMatchObject({ budgetVerdict: expect.any(Object) });
   });
 
+  it("closes the stream with the validated plan, including the server-computed totals", async () => {
+    const response = await handleGenerate(validBody, undefined, {
+      engines: [new MockProvider()],
+      store: memoryStore(),
+      parent: null,
+      flush: async () => {},
+    });
+
+    const events = await readEvents(response);
+    const partials = events.filter((event) => event.type === "partial");
+    const finalPartial = partials.at(-1);
+
+    // The last partial is the whole validated itinerary, not another day-sized chunk:
+    // it carries the recomputed breakdown and verdict, and it precedes `done`.
+    expect(events.indexOf(finalPartial!)).toBe(events.length - 2);
+    expect(finalPartial).toMatchObject({
+      type: "partial",
+      data: {
+        title: expect.any(String),
+        days: expect.any(Array),
+        costBreakdown: {
+          totalMinor: expect.any(Number),
+          currency: "EUR",
+        },
+        budgetVerdict: expect.any(Object),
+      },
+    });
+  });
+
   it("runs on the mock engine with demoMode true when no provider keys are configured", async () => {
     const response = await handleGenerate(validBody, undefined, {
       env: {},
