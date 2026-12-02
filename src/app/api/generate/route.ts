@@ -2,7 +2,8 @@
 // Streaming generation endpoint per contracts/api.md: validates the TripRequest
 // (400 + issues), then emits newline-delimited JSON `meta`/`partial`/`done`/`error`
 // events. Generation runs the planner's repair loop (T008) over the failover chain
-// (T010), so a 429 switches engines silently before the first chunk. The validated
+// (T010): a 429 switches engines silently before the first chunk, and a parse failure
+// re-runs the same engine once while nothing has been forwarded. The validated
 // itinerary is persisted with its provenance (engine, cost, status) on the way to
 // `done`. Every engine attempt is traced via `tracedEngine` (FR-013).
 

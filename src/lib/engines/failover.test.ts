@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { EngineId } from "@/lib/env";
-import { generateWithFailover, jitterWait, MAX_RETRY_WAIT_MS, shouldFailOver } from "@/lib/engines/failover";
+import {
+  generateWithFailover,
+  jitterWait,
+  MAX_PARSE_ATTEMPTS,
+  MAX_RETRY_WAIT_MS,
+  shouldFailOver,
+} from "@/lib/engines/failover";
 import { buildMockItinerary } from "@/lib/engines/mock";
 import { EngineError, type EngineResult, type ItineraryChunk, type PlanEngine } from "@/lib/engines/types";
 import type { TripRequest } from "@/lib/schemas/trip";
@@ -55,8 +61,34 @@ function fakeEngine(id: EngineId, script: Script): PlanEngine & { calls: number 
   return engine;
 }
 
+/** A fake engine that fails its first `failures` calls, then succeeds. */
+function flakyEngine(
+  id: EngineId,
+  failures: number,
+  error: () => EngineError,
+): PlanEngine & { calls: number } {
+  const engine = {
+    id,
+    model: `${id}-model`,
+    calls: 0,
+    async *generate(): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+      engine.calls += 1;
+      if (engine.calls <= failures) throw error();
+      return resultFor(id, id === "mock");
+    },
+  };
+  return engine;
+}
+
 const rateLimited = (engineId: EngineId, retryAfterMs?: number) =>
   new EngineError("rate_limited", "Rate limited (429)", { engineId, retryAfterMs });
+
+const parseFailure = (engineId: EngineId) =>
+  new EngineError(
+    "invalid_request",
+    "Model output failed the itinerary contract: No object generated: could not parse the response.",
+    { engineId, retryable: true, parseFailure: true },
+  );
 
 const noSleep = async () => {};
 
@@ -113,6 +145,59 @@ describe("generateWithFailover", () => {
 
     expect(forwarded).toEqual([0]);
     expect(groq.calls).toBe(0);
+  });
+
+  it("retries the same engine once on a parse failure before any chunk", async () => {
+    const gemini = flakyEngine("gemini", 1, () => parseFailure("gemini"));
+    const groq = fakeEngine("groq", {});
+    const failovers: EngineId[] = [];
+
+    const result = await generateWithFailover([gemini, groq], request, {
+      onFailover: (from) => failovers.push(from),
+    });
+
+    expect(result.engineUsed).toBe("gemini");
+    expect(gemini.calls).toBe(2);
+    expect(groq.calls).toBe(0);
+    expect(failovers).toEqual([]);
+  });
+
+  it("gives up after one retry when the output still does not parse", async () => {
+    const gemini = flakyEngine("gemini", Number.POSITIVE_INFINITY, () => parseFailure("gemini"));
+    const groq = fakeEngine("groq", {});
+
+    await expect(generateWithFailover([gemini, groq], request)).rejects.toMatchObject({
+      kind: "invalid_request",
+      parseFailure: true,
+    });
+
+    expect(gemini.calls).toBe(MAX_PARSE_ATTEMPTS);
+    expect(groq.calls).toBe(0);
+  });
+
+  it("does not retry a parse failure once a day chunk has been forwarded", async () => {
+    const gemini = fakeEngine("gemini", { chunks: 1, midStream: parseFailure("gemini") });
+    const groq = fakeEngine("groq", {});
+
+    await expect(generateWithFailover([gemini, groq], request)).rejects.toMatchObject({
+      parseFailure: true,
+    });
+
+    expect(gemini.calls).toBe(1);
+    expect(groq.calls).toBe(0);
+  });
+
+  it("does not retry a provider rejection that is not a parse failure", async () => {
+    const gemini = fakeEngine("gemini", {
+      preStream: new EngineError("invalid_request", "Provider rejected the request (400)", {
+        engineId: "gemini",
+      }),
+    });
+
+    await expect(generateWithFailover([gemini], request)).rejects.toMatchObject({
+      kind: "invalid_request",
+    });
+    expect(gemini.calls).toBe(1);
   });
 
   it("does not fail over on a non-retryable invalid request", async () => {

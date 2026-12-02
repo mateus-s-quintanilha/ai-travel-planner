@@ -204,6 +204,39 @@ describe("POST /api/generate", () => {
     expect(events.some((event) => event.type === "error")).toBe(false);
   });
 
+  it("retries the same engine once on a parse failure before any chunk", async () => {
+    let attempts = 0;
+    const flaky: PlanEngine = {
+      id: "gemini",
+      model: "gemini-model",
+      async *generate(): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new EngineError("invalid_request", "Model output failed the itinerary contract", {
+            engineId: "gemini",
+            retryable: true,
+            parseFailure: true,
+          });
+        }
+        return resultFor("gemini");
+      },
+    };
+    const store = memoryStore();
+
+    const response = await handleGenerate(validBody, undefined, {
+      engines: [flaky],
+      store,
+      parent: null,
+      flush: async () => {},
+    });
+
+    const events = await readEvents(response);
+    expect(attempts).toBe(2);
+    expect(events[0]).toEqual({ type: "meta", engineChain: ["gemini"] });
+    expect(events.at(-1)).toMatchObject({ type: "done", engine: "gemini", demoMode: false });
+    expect(events.some((event) => event.type === "error")).toBe(false);
+  });
+
   it("emits midstream_interrupted and marks the trip failed when the stream breaks after a chunk", async () => {
     const gemini = scriptedEngine("gemini", {
       chunks: 1,
