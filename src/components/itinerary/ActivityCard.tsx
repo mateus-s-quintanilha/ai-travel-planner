@@ -1,6 +1,6 @@
 import { formatEuro } from "@/lib/format/money";
 import type { Itinerary } from "@/lib/schemas/trip";
-import { formatDuration } from "./display";
+import { formatDuration, mapsSearchUrl } from "./display";
 
 type Activity = Itinerary["days"][number]["activities"][number];
 
@@ -8,6 +8,8 @@ interface ActivityCardProps {
   activity: Activity;
   /** 1-based position in the day, as shown in the prototype's number bubble. */
   index: number;
+  /** Trip city, appended to the Maps search so the place is found in the right town. */
+  city?: string;
   className?: string;
 }
 
@@ -15,7 +17,7 @@ const chipClass =
   "rounded-[5px] bg-[#f2f5f4] px-1.5 py-1 text-[8px] font-bold text-[#6c7e7a]";
 
 /** One activity, matching the prototype's `activity-card` (FR-014). */
-export function ActivityCard({ activity, index, className = "" }: ActivityCardProps) {
+export function ActivityCard({ activity, index, city, className = "" }: ActivityCardProps) {
   return (
     <article
       className={`relative grid grid-cols-1 gap-4 rounded-[13px] border border-line bg-paper p-4 shadow-[0_5px_18px_#15403d0b] sm:grid-cols-[1fr] ${className}`}
@@ -36,6 +38,14 @@ export function ActivityCard({ activity, index, className = "" }: ActivityCardPr
             <h3 className="mt-1 mb-2 text-[13px] font-bold text-ink-deep">
               {activity.name}
             </h3>
+            <a
+              href={mapsSearchUrl(activity.name, city)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[9px] font-bold text-teal underline underline-offset-2"
+            >
+              View on Google Maps
+            </a>
           </div>
           <span className="shrink-0 text-[9px] font-bold text-[#869692]">
             {formatDuration(activity.durationMin)}

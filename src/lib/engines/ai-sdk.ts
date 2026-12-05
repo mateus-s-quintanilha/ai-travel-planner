@@ -28,7 +28,14 @@ export type PromptBuilder = (request: TripRequest, repairIssues: string[]) => st
 
 /** Default prompt: the planner's system rules, the request as JSON, and any repair feedback. */
 export function buildPlannerPrompt(request: TripRequest, repairIssues: string[]): string {
-  const parts = [PLANNER_SYSTEM_PROMPT, "", "Trip request (JSON):", JSON.stringify(request)];
+  const today = new Date().toISOString().slice(0, 10);
+  const parts = [
+    PLANNER_SYSTEM_PROMPT,
+    "",
+    `Today's date: ${today}`,
+    "Trip request (JSON):",
+    JSON.stringify(request),
+  ];
   if (repairIssues.length > 0) {
     parts.push(
       "",

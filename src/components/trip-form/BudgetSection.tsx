@@ -1,5 +1,5 @@
 import { FormCard } from "./FormCard";
-import type { TripFormErrors, TripFormValues } from "./form";
+import { amountChars, type TripFormErrors, type TripFormValues } from "./form";
 import {
   chipActiveClass,
   chipClass,
@@ -30,7 +30,7 @@ export function BudgetSection({ values, errors, onChange }: SectionProps) {
 
   return (
     <FormCard step="03" title="Budget">
-      <div className="grid gap-[13px] sm:grid-cols-[.85fr_1.2fr_1.2fr]">
+      <div className="grid gap-[13px] @md:grid-cols-[.85fr_1.2fr_1.2fr]">
         <label className="block">
           <span className={labelClass}>Amount</span>
           <div
@@ -41,8 +41,8 @@ export function BudgetSection({ values, errors, onChange }: SectionProps) {
               id="trip-budget"
               className={inputClass}
               value={values.budgetAmount}
-              onChange={(event) => onChange({ budgetAmount: event.target.value })}
-              placeholder="1500"
+              onChange={(event) => onChange({ budgetAmount: amountChars(event.target.value) })}
+              placeholder="1,500"
               inputMode="decimal"
               aria-invalid={Boolean(errors.budgetAmount)}
               aria-describedby={errors.budgetAmount ? "trip-budget-error" : undefined}

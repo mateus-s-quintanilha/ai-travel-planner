@@ -1,5 +1,5 @@
 import { FormCard } from "./FormCard";
-import type { TripFormErrors, TripFormValues } from "./form";
+import { digitsOnly, todayIso, type TripFormErrors, type TripFormValues } from "./form";
 import {
   errorClass,
   fieldGridClass,
@@ -30,7 +30,7 @@ export function DatesSection({ values, errors, onChange }: SectionProps) {
               id="trip-duration-min"
               className={inputClass}
               value={values.durationMin}
-              onChange={(event) => onChange({ durationMin: event.target.value })}
+              onChange={(event) => onChange({ durationMin: digitsOnly(event.target.value) })}
               inputMode="numeric"
               aria-invalid={Boolean(errors.durationMin)}
             />
@@ -47,7 +47,7 @@ export function DatesSection({ values, errors, onChange }: SectionProps) {
               id="trip-duration-max"
               className={inputClass}
               value={values.durationMax}
-              onChange={(event) => onChange({ durationMax: event.target.value })}
+              onChange={(event) => onChange({ durationMax: digitsOnly(event.target.value) })}
               inputMode="numeric"
               aria-invalid={Boolean(errors.durationMax)}
             />
@@ -77,6 +77,7 @@ export function DatesSection({ values, errors, onChange }: SectionProps) {
               type="date"
               className={inputClass}
               value={values.earliest}
+              min={todayIso()}
               onChange={(event) => onChange({ earliest: event.target.value })}
               aria-invalid={Boolean(errors.earliest)}
             />
@@ -95,6 +96,7 @@ export function DatesSection({ values, errors, onChange }: SectionProps) {
               type="date"
               className={inputClass}
               value={values.latest}
+              min={todayIso()}
               onChange={(event) => onChange({ latest: event.target.value })}
               aria-invalid={Boolean(errors.latest)}
             />

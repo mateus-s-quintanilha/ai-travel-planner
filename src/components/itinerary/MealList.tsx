@@ -1,9 +1,12 @@
 import type { Itinerary } from "@/lib/schemas/trip";
+import { mapsSearchUrl } from "./display";
 
 type Meal = Itinerary["days"][number]["meals"][number];
 
 interface MealListProps {
   meals: Meal[];
+  /** Trip city, appended to each Maps search. */
+  city?: string;
   className?: string;
 }
 
@@ -11,7 +14,7 @@ interface MealListProps {
  * The day's meals, tied to the day's neighbourhood cluster (FR-014). Price
  * bands only — the planner never invents per-dish prices.
  */
-export function MealList({ meals, className = "" }: MealListProps) {
+export function MealList({ meals, city, className = "" }: MealListProps) {
   if (meals.length === 0) return null;
 
   return (
@@ -28,6 +31,14 @@ export function MealList({ meals, className = "" }: MealListProps) {
             <strong className="mt-1 block truncate text-[10px] font-bold text-ink">
               {meal.suggestion}
             </strong>
+            <a
+              href={mapsSearchUrl(meal.suggestion, city)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-block text-[8px] font-bold text-teal underline underline-offset-2"
+            >
+              View on Google Maps
+            </a>
             {meal.dishToTry ? (
               <p className="mt-1 text-[8px] leading-relaxed text-[#7f8c89]">
                 Try the{" "}

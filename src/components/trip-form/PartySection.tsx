@@ -1,5 +1,5 @@
 import { FormCard } from "./FormCard";
-import { PARTY_OPTIONS, type TripFormErrors, type TripFormValues } from "./form";
+import { digitsOnly, PARTY_OPTIONS, type TripFormErrors, type TripFormValues } from "./form";
 import {
   chipActiveClass,
   chipClass,
@@ -53,7 +53,7 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
           </div>
         </div>
 
-        <div className="grid gap-[11px] sm:grid-cols-[1fr_1fr]">
+        <div className="grid gap-[11px] @md:grid-cols-[1fr_1fr]">
           <div>
             <span className={labelClass}>Adults</span>
             <div className="flex items-center gap-2">
@@ -70,7 +70,7 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
                 id="trip-adults"
                 className="h-[38px] w-12 rounded-[10px] border border-[#d9e1df] bg-[#fcfdfc] text-center text-xs font-bold text-ink-deep outline-none focus:border-teal"
                 value={values.adults}
-                onChange={(event) => onChange({ adults: event.target.value })}
+                onChange={(event) => onChange({ adults: digitsOnly(event.target.value) })}
                 inputMode="numeric"
                 aria-invalid={Boolean(errors.adults)}
                 aria-describedby={errors.adults ? "trip-adults-error" : undefined}
@@ -115,7 +115,7 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
                     <input
                       className={inputClass}
                       value={age}
-                      onChange={(event) => setChildAge(index, event.target.value)}
+                      onChange={(event) => setChildAge(index, digitsOnly(event.target.value))}
                       inputMode="numeric"
                       placeholder="6"
                     />
