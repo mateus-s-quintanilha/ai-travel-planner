@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addTag,
+  amountCaret,
   amountChars,
   createSubmitGuard,
   digitsOnly,
@@ -212,6 +213,29 @@ describe("amountChars (money mask)", () => {
     expect(amountChars("lots")).toBe("");
     expect(amountChars("0012")).toBe("12");
     expect(amountChars("0")).toBe("0");
+  });
+});
+
+describe("amountCaret", () => {
+  it("keeps the caret after the same digit when a digit is typed mid-number", () => {
+    // User had "1,500", typed "2" after the "1": raw "12500", caret at 2.
+    const formatted = amountChars("12500");
+    expect(formatted).toBe("12,500");
+    expect(amountCaret(formatted, 2, "12500")).toBe(2);
+  });
+
+  it("skips over the grouping comma when the caret lands after it", () => {
+    // Typed "3" after "1,5" to give "1,503" -> "1,503"; caret after the 3 is index 5.
+    const formatted = amountChars("1,503");
+    expect(amountCaret(formatted, 4, "1,503")).toBe(4);
+  });
+
+  it("puts the caret at the start when nothing significant precedes it", () => {
+    expect(amountCaret("1,500", 0, "€1500")).toBe(0);
+  });
+
+  it("defaults to the end when the caret is past the last significant character", () => {
+    expect(amountCaret("1,500", 5, "1500")).toBe(5);
   });
 });
 
