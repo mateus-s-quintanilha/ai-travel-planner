@@ -93,6 +93,21 @@ export function amountChars(input: string): string {
   return `${whole}.${fraction}`;
 }
 
+/**
+ * Caret position in the formatted amount: keeps the same number of significant characters
+ * (digits and the decimal point) before the caret, so editing mid-number doesn't jump it.
+ */
+export function amountCaret(formatted: string, rawCaret: number, rawInput: string): number {
+  const significantBefore = rawInput.slice(0, rawCaret).replace(/[^\d.]/g, "").length;
+  if (significantBefore === 0) return 0;
+  let seen = 0;
+  for (let index = 0; index < formatted.length; index += 1) {
+    if (/[\d.]/.test(formatted[index])) seen += 1;
+    if (seen === significantBefore) return index + 1;
+  }
+  return formatted.length;
+}
+
 /** Keeps only 0–9, so a number field can't receive letters or symbols. */
 export function digitsOnly(input: string): string {
   return input.replace(/\D/g, "");

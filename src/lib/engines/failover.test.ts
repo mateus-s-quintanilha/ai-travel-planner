@@ -200,9 +200,23 @@ describe("generateWithFailover", () => {
     expect(gemini.calls).toBe(1);
   });
 
-  it("does not fail over on a non-retryable invalid request", async () => {
+  it("fails over on a provider 400 (bad key or model) before any chunk", async () => {
     const gemini = fakeEngine("gemini", {
       preStream: new EngineError("invalid_request", "Provider rejected the request (400)", {
+        engineId: "gemini",
+      }),
+    });
+    const groq = fakeEngine("groq", { chunks: 1 });
+
+    const result = await generateWithFailover([gemini, groq], request);
+    expect(result.engineUsed).toBe("groq");
+    expect(gemini.calls).toBe(1);
+  });
+
+  it("does not fail over on a provider 400 after a chunk was forwarded", async () => {
+    const gemini = fakeEngine("gemini", {
+      chunks: 1,
+      midStream: new EngineError("invalid_request", "Provider rejected the request (400)", {
         engineId: "gemini",
       }),
     });
@@ -292,10 +306,13 @@ describe("jitterWait", () => {
 });
 
 describe("shouldFailOver", () => {
-  it("is true only for rate limits and auth", () => {
+  it("is true for rate limits, auth and provider rejections, not parse failures", () => {
     expect(shouldFailOver(new EngineError("rate_limited", "x"))).toBe(true);
     expect(shouldFailOver(new EngineError("auth", "x"))).toBe(true);
-    expect(shouldFailOver(new EngineError("invalid_request", "x"))).toBe(false);
+    expect(shouldFailOver(new EngineError("invalid_request", "x"))).toBe(true);
+    expect(shouldFailOver(new EngineError("invalid_request", "x", { parseFailure: true }))).toBe(
+      false,
+    );
     expect(shouldFailOver(new EngineError("unknown", "x"))).toBe(false);
   });
 });

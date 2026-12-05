@@ -111,7 +111,13 @@ export async function generateWithFailover(
   throw lastError ?? new EngineError("unknown", "All engines failed", { retryable: false });
 }
 
-/** Only rate limits and auth failures move the request to the next engine. */
+/**
+ * Rate limits and auth failures move the request to the next engine. So does a provider
+ * rejection (e.g. 400 "API key not valid" or 404 "model not found"), which is a config
+ * problem on that engine, not a problem with the trip. Parse failures are excluded: they
+ * are handled by the same-engine retry above and must surface if that also fails.
+ */
 export function shouldFailOver(error: EngineError): boolean {
-  return error.kind === "rate_limited" || error.kind === "auth";
+  if (error.kind === "rate_limited" || error.kind === "auth") return true;
+  return error.kind === "invalid_request" && !error.parseFailure;
 }

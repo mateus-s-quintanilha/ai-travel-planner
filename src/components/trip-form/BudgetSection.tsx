@@ -1,5 +1,5 @@
 import { FormCard } from "./FormCard";
-import { amountChars, type TripFormErrors, type TripFormValues } from "./form";
+import { amountCaret, amountChars, type TripFormErrors, type TripFormValues } from "./form";
 import {
   chipActiveClass,
   chipClass,
@@ -41,7 +41,14 @@ export function BudgetSection({ values, errors, onChange }: SectionProps) {
               id="trip-budget"
               className={inputClass}
               value={values.budgetAmount}
-              onChange={(event) => onChange({ budgetAmount: amountChars(event.target.value) })}
+              onChange={(event) => {
+                const input = event.target;
+                const formatted = amountChars(input.value);
+                const caret = amountCaret(formatted, input.selectionStart ?? input.value.length, input.value);
+                onChange({ budgetAmount: formatted });
+                // Restore the caret after React re-renders the reformatted value.
+                requestAnimationFrame(() => input.setSelectionRange(caret, caret));
+              }}
               placeholder="1,500"
               inputMode="decimal"
               aria-invalid={Boolean(errors.budgetAmount)}
