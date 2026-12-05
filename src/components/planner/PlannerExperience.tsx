@@ -8,12 +8,14 @@
 // All rendering is driven by the validated partial itinerary — no field is
 // re-parsed or re-derived from model text (contracts/api.md § 3).
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityCard } from "@/components/itinerary/ActivityCard";
 import { BudgetVerdict } from "@/components/itinerary/BudgetVerdict";
 import { CostBreakdown } from "@/components/itinerary/CostBreakdown";
 import { DayTabs } from "@/components/itinerary/DayTabs";
 import { DemoBanner } from "@/components/itinerary/DemoBanner";
+import { FlightList } from "@/components/itinerary/FlightList";
+import { LodgingList } from "@/components/itinerary/LodgingList";
 import { engineLabel } from "@/components/itinerary/display";
 import { MealList } from "@/components/itinerary/MealList";
 import { ProvenanceLine } from "@/components/itinerary/ProvenanceLine";
@@ -25,6 +27,7 @@ import { chainLabel, describeFailure, pickActiveDay, planningStatus, sharePath }
 export function PlannerExperience() {
   const { state, start, retry } = useGeneration();
   const [requestedDay, setRequestedDay] = useState<number | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const plan = state.partialItinerary;
   const days = plan?.days ?? [];
@@ -39,6 +42,12 @@ export function PlannerExperience() {
   const failure = state.status === "error" && state.error ? describeFailure(state.error) : null;
   const done = state.status === "done" ? state.result : null;
   const hasPlan = days.length > 0 || Boolean(plan?.title);
+  const isStreaming = state.status === "streaming";
+
+  // Bring the result into view as soon as a run starts, so the loading state is the first thing read.
+  useEffect(() => {
+    if (isStreaming) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [isStreaming, state.request]);
 
   async function handleSubmit(request: TripRequest) {
     setRequestedDay(null);
@@ -137,7 +146,8 @@ export function PlannerExperience() {
           <TripForm onSubmit={handleSubmit} />
         </section>
 
-        {hasPlan ? (
+        <div ref={resultRef} className="scroll-mt-6" />
+        {hasPlan || isStreaming ? (
           <section aria-label="Itinerary" className="border-t border-line bg-white/70 pb-10">
             <div className="mx-auto w-full max-w-[1240px] px-6 pt-8">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -173,7 +183,21 @@ export function PlannerExperience() {
 
             <div className="mx-auto grid w-full max-w-[1240px] gap-5 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_320px]">
               <div className="min-w-0">
-                {day ? (
+                {!day && isStreaming ? (
+                  <div aria-hidden="true" className="grid gap-3">
+                    {[0, 1, 2].map((slot) => (
+                      <div
+                        key={slot}
+                        className="h-[104px] animate-pulse rounded-2xl border border-line bg-paper p-5"
+                        style={{ animationDelay: `${slot * 150}ms` }}
+                      >
+                        <div className="h-2.5 w-1/4 rounded-full bg-[#e3ebe8]" />
+                        <div className="mt-3 h-3.5 w-3/5 rounded-full bg-[#e3ebe8]" />
+                        <div className="mt-2.5 h-2.5 w-4/5 rounded-full bg-[#eef3f1]" />
+                      </div>
+                    ))}
+                  </div>
+                ) : day ? (
                   <>
                     <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
                       <div>
@@ -195,11 +219,12 @@ export function PlannerExperience() {
                           key={`${day.dayNumber}-${index}`}
                           activity={activity}
                           index={index + 1}
+                          city={destination?.city}
                         />
                       ))}
                     </div>
 
-                    <MealList meals={day.meals} className="mt-3" />
+                    <MealList meals={day.meals} city={destination?.city} className="mt-3" />
 
                     {day.transitNotes ? (
                       <p className="mt-3 rounded-[10px] bg-[#f2f5f4] px-3 py-2 text-[9px] leading-relaxed text-[#6c7e7a]">
@@ -215,6 +240,10 @@ export function PlannerExperience() {
               </div>
 
               <div className="flex flex-col gap-3">
+                {plan?.flights?.length ? (
+                  <FlightList flights={plan.flights} currency={plan.costBreakdown?.currency ?? "EUR"} />
+                ) : null}
+                {plan?.lodging?.length ? <LodgingList lodging={plan.lodging} /> : null}
                 {plan?.costBreakdown ? <CostBreakdown breakdown={plan.costBreakdown} /> : null}
                 {plan?.budgetVerdict ? (
                   <BudgetVerdict

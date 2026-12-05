@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   addTag,
+  amountChars,
   createSubmitGuard,
+  digitsOnly,
   hasErrors,
   initialValues,
   isIsoDate,
@@ -15,12 +17,11 @@ import {
 const valid: TripFormValues = {
   ...initialValues,
   originLabel: "Berlin, Germany",
-  city: "Lisbon",
-  country: "Portugal",
+  destination: "Lisbon, Portugal",
   durationMin: "7",
   durationMax: "7",
-  earliest: "2026-11-10",
-  latest: "2026-11-20",
+  earliest: "2027-11-10",
+  latest: "2027-11-20",
   budgetAmount: "1500",
   budgetPerPerson: false,
   budgetStrict: true,
@@ -39,8 +40,8 @@ describe("validateTripForm", () => {
   });
 
   it("blocks a missing destination", () => {
-    const errors = validateTripForm({ ...valid, city: "   " });
-    expect(errors.city).toMatch(/destination city/i);
+    const errors = validateTripForm({ ...valid, destination: "   " });
+    expect(errors.destination).toMatch(/destination city/i);
   });
 
   it("blocks a missing departure city", () => {
@@ -73,6 +74,19 @@ describe("validateTripForm", () => {
     expect(
       validateTripForm({ ...valid, earliest: "2026-12-01", latest: "2026-11-01" }).earliest,
     ).toMatch(/before the end date/i);
+  });
+
+  it("blocks dates in the past", () => {
+    const today = "2026-12-05";
+    expect(
+      validateTripForm({ ...valid, earliest: "2026-12-01", latest: "2026-12-10" }, today).earliest,
+    ).toMatch(/can't be in the past/i);
+    expect(
+      validateTripForm({ ...valid, earliest: "2026-12-05", latest: "2026-12-01" }, today).latest,
+    ).toMatch(/can't be in the past/i);
+    expect(
+      validateTripForm({ ...valid, earliest: "2026-12-05", latest: "2026-12-10" }, today),
+    ).toEqual({});
   });
 
   it("requires both dates or neither", () => {
@@ -115,7 +129,7 @@ describe("toTripRequest", () => {
       origin: { label: "Berlin, Germany" },
       destination: { city: "Lisbon", country: "Portugal" },
       durationDays: { min: 7, max: 7 },
-      dateRange: { earliest: "2026-11-10", latest: "2026-11-20" },
+      dateRange: { earliest: "2027-11-10", latest: "2027-11-20" },
       budget: { totalMinor: 150000, perPerson: false, strictness: "strict" },
       party: { type: "family", adults: 2, children: [{ age: 4 }] },
       pace: "balanced",
@@ -124,10 +138,17 @@ describe("toTripRequest", () => {
     });
   });
 
+  it("splits \"City, Country\" into the request fields", () => {
+    expect(toTripRequest({ ...valid, destination: "Porto, Portugal" }).destination).toEqual({
+      city: "Porto",
+      country: "Portugal",
+    });
+  });
+
   it("omits optional country and dates when empty", () => {
     const request = toTripRequest({
       ...valid,
-      country: " ",
+      destination: "Lisbon",
       earliest: "",
       latest: "",
       budgetStrict: false,
@@ -172,9 +193,39 @@ describe("tag helpers", () => {
   });
 });
 
+describe("amountChars (money mask)", () => {
+  it("groups thousands with commas", () => {
+    expect(amountChars("1500")).toBe("1,500");
+    expect(amountChars("1,500")).toBe("1,500");
+    expect(amountChars("1234567")).toBe("1,234,567");
+  });
+
+  it("keeps one decimal point and at most two decimals", () => {
+    expect(amountChars("1500.5")).toBe("1,500.5");
+    expect(amountChars("1234.567")).toBe("1,234.56");
+    expect(amountChars("1.2.3")).toBe("1.23");
+    expect(amountChars("1.")).toBe("1.");
+  });
+
+  it("drops letters, symbols and leading zeros", () => {
+    expect(amountChars("€12a-b")).toBe("12");
+    expect(amountChars("lots")).toBe("");
+    expect(amountChars("0012")).toBe("12");
+    expect(amountChars("0")).toBe("0");
+  });
+});
+
+describe("digitsOnly", () => {
+  it("drops anything that isn't a digit", () => {
+    expect(digitsOnly("7")).toBe("7");
+    expect(digitsOnly("7a-.€")).toBe("7");
+    expect(digitsOnly("abc")).toBe("");
+  });
+});
+
 describe("isIsoDate", () => {
   it("accepts real calendar dates only", () => {
-    expect(isIsoDate("2026-11-10")).toBe(true);
+    expect(isIsoDate("2027-11-10")).toBe(true);
     expect(isIsoDate("2026-02-31")).toBe(false);
     expect(isIsoDate("10/11/2026")).toBe(false);
   });

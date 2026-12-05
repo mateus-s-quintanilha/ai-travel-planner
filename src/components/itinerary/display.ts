@@ -19,6 +19,15 @@ const ENGINE_LABELS: Record<EngineId, string> = {
   mock: "Demo engine (offline)",
 };
 
+/**
+ * Google Maps search link for a place, scoped to the trip's city so a generic
+ * name ("Café Central") resolves to the right one. No API key needed.
+ */
+export function mapsSearchUrl(name: string, city?: string): string {
+  const query = [name, city].filter(Boolean).join(", ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
 export function engineLabel(engine: string): string {
   return ENGINE_LABELS[engine as EngineId] ?? engine;
 }

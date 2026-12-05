@@ -10,7 +10,6 @@ import {
   inputShellClass,
   inputShellErrorClass,
   labelClass,
-  optionalClass,
 } from "./ui";
 
 interface SectionProps {
@@ -130,8 +129,6 @@ function PlaceField({ id, label, value, placeholder, error, onTextChange, onSele
 }
 
 export function DestinationSection({ values, errors, onChange }: SectionProps) {
-  const [picked, setPicked] = useState<PlaceSuggestion | null>(null);
-
   return (
     <FormCard step="01" title="Destination">
       <div className={fieldGridClass}>
@@ -148,36 +145,12 @@ export function DestinationSection({ values, errors, onChange }: SectionProps) {
         <PlaceField
           id="trip-city"
           label="Going to"
-          value={values.city}
-          placeholder="Lisbon"
-          error={errors.city}
-          onTextChange={(city) => {
-            // A typed city no longer matches the picked suggestion, so drop its country.
-            const stale = picked !== null && city !== picked.city;
-            if (stale) setPicked(null);
-            onChange(stale ? { city, country: "" } : { city });
-          }}
-          onSelect={(place) => {
-            setPicked(place);
-            onChange({ city: place.city, country: place.country });
-          }}
+          value={values.destination}
+          placeholder="Lisbon, Portugal"
+          error={errors.destination}
+          onTextChange={(destination) => onChange({ destination })}
+          onSelect={(place) => onChange({ destination: place.label })}
         />
-
-        <label className="block">
-          <span className={labelClass}>
-            Country<span className={optionalClass}>Optional</span>
-          </span>
-          <div className={inputShellClass}>
-            <input
-              id="trip-country"
-              className={inputClass}
-              value={values.country}
-              onChange={(event) => onChange({ country: event.target.value })}
-              placeholder="Portugal"
-              autoComplete="off"
-            />
-          </div>
-        </label>
       </div>
     </FormCard>
   );

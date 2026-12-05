@@ -9,8 +9,8 @@ export type Pace = TripRequest["pace"];
 export interface TripFormValues {
   /** Departure city — required by the TripRequest contract (`origin.label`). */
   originLabel: string;
-  city: string;
-  country: string;
+  /** Destination as "City, Country"; split into the request fields on submit. */
+  destination: string;
   /** Kept as strings: inputs are strings and "7 " is not a number yet. */
   durationMin: string;
   durationMax: string;
@@ -32,8 +32,7 @@ export type TripFormErrors = Partial<Record<keyof TripFormValues, string>>;
 
 export const initialValues: TripFormValues = {
   originLabel: "",
-  city: "",
-  country: "",
+  destination: "",
   durationMin: "5",
   durationMax: "7",
   earliest: "",
@@ -79,17 +78,44 @@ export function parseBudgetMinor(input: string): number | null {
   return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 }
 
+/**
+ * Money mask for the Amount field: keeps digits and one decimal point, groups
+ * thousands with commas ("1500" → "1,500") and caps the fraction at 2 digits.
+ * Commas typed by the user are dropped and re-added, so `parseBudgetMinor` still reads it.
+ */
+export function amountChars(input: string): string {
+  const cleaned = input.replace(/[^\d.]/g, "");
+  const dot = cleaned.indexOf(".");
+  const wholeDigits = (dot === -1 ? cleaned : cleaned.slice(0, dot)).replace(/^0+(?=\d)/, "");
+  const whole = wholeDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  if (dot === -1) return whole;
+  const fraction = cleaned.slice(dot + 1).replace(/\./g, "").slice(0, 2);
+  return `${whole}.${fraction}`;
+}
+
+/** Keeps only 0–9, so a number field can't receive letters or symbols. */
+export function digitsOnly(input: string): string {
+  return input.replace(/\D/g, "");
+}
+
 function parseWholeNumber(input: string): number | null {
   const trimmed = input.trim();
   if (!/^\d+$/.test(trimmed)) return null;
   return Number(trimmed);
 }
 
-export function validateTripForm(values: TripFormValues): TripFormErrors {
+/** Today's date as `YYYY-MM-DD` in local time, used as the earliest selectable day. */
+export function todayIso(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+export function validateTripForm(values: TripFormValues, today: string = todayIso()): TripFormErrors {
   const errors: TripFormErrors = {};
 
   if (!values.originLabel.trim()) errors.originLabel = "Enter your departure city.";
-  if (!values.city.trim()) errors.city = "Enter a destination city.";
+  if (!values.destination.trim()) errors.destination = "Enter a destination city.";
 
   const min = parseWholeNumber(values.durationMin);
   const max = parseWholeNumber(values.durationMax);
@@ -112,6 +138,12 @@ export function validateTripForm(values: TripFormValues): TripFormErrors {
   } else if (earliest || latest) {
     const field = earliest ? "latest" : "earliest";
     errors[field] = "Enter both dates or neither.";
+  }
+  if (!errors.earliest && isIsoDate(earliest) && earliest < today) {
+    errors.earliest = "The start date can't be in the past.";
+  }
+  if (!errors.latest && isIsoDate(latest) && latest < today) {
+    errors.latest = "The end date can't be in the past.";
   }
 
   const budgetMinor = parseBudgetMinor(values.budgetAmount);
@@ -139,7 +171,10 @@ export function toTripRequest(values: TripFormValues): TripRequest {
   const totalMinor = parseBudgetMinor(values.budgetAmount);
   if (totalMinor === null) throw new Error("toTripRequest called with an invalid budget");
 
-  const country = values.country.trim();
+  // "Lisbon, Portugal" → city + country. Country is optional; the engine can infer it.
+  const [cityPart, ...countryParts] = values.destination.split(",");
+  const city = cityPart.trim();
+  const country = countryParts.join(",").trim();
   const earliest = values.earliest.trim();
   const latest = values.latest.trim();
 
@@ -147,7 +182,7 @@ export function toTripRequest(values: TripFormValues): TripRequest {
     mode: "known",
     origin: { label: values.originLabel.trim() },
     destination: {
-      city: values.city.trim(),
+      city,
       ...(country ? { country } : {}),
     },
     durationDays: {
