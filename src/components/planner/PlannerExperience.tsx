@@ -241,9 +241,22 @@ export function PlannerExperience() {
 
               <div className="flex flex-col gap-3">
                 {plan?.flights?.length ? (
-                  <FlightList flights={plan.flights} currency={plan.costBreakdown?.currency ?? "EUR"} />
+                  <FlightList
+                    flights={plan.flights}
+                    currency={plan.costBreakdown?.currency ?? "EUR"}
+                    adults={state.request?.party.adults ?? 1}
+                  />
                 ) : null}
-                {plan?.lodging?.length ? <LodgingList lodging={plan.lodging} /> : null}
+                {plan?.lodging?.length ? (
+                  <LodgingList
+                    lodging={plan.lodging}
+                    city={destination?.city}
+                    checkIn={plan.flights?.[0]?.departDate ?? plan.days?.[0]?.date}
+                    checkOut={plan.flights?.[0]?.returnDate ?? plan.days?.[plan.days.length - 1]?.date}
+                    adults={state.request?.party.adults ?? 1}
+                    currency={plan.costBreakdown?.currency ?? "EUR"}
+                  />
+                ) : null}
                 {plan?.costBreakdown ? <CostBreakdown breakdown={plan.costBreakdown} /> : null}
                 {plan?.budgetVerdict ? (
                   <BudgetVerdict
