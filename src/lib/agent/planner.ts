@@ -86,6 +86,18 @@ export async function planItinerary(request: TripRequest, run: PlanRun): Promise
     if (parsed.success) {
       const costBreakdown = recomputeCostBreakdown(parsed.data, request);
       const budgetVerdict = computeBudgetVerdict(costBreakdown, request);
+
+      // A strict budget is a hard limit: re-prompt with the overrun while attempts remain.
+      // On the last attempt the over-budget plan is returned, and its verdict says so.
+      const overStrictBudget = request.budget.strictness === "strict" && !budgetVerdict.fits;
+      if (overStrictBudget && attempt < maxAttempts) {
+        lastIssues = [
+          `budget: ${budgetVerdict.explanation} Lower the total to fit within the budget (cheaper lodging, flights, activities and meals) and keep the same request.`,
+        ];
+        repair = { attempt, issues: lastIssues };
+        continue;
+      }
+
       return {
         itinerary: { ...parsed.data, costBreakdown, budgetVerdict },
         engineUsed: result.engineUsed,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError, type EngineResult } from "@/lib/engines/types";
 import { MockProvider, buildMockItinerary } from "@/lib/engines/mock";
+import { recomputeCostBreakdown } from "@/lib/budget/math";
 import { MAX_REPAIR_ATTEMPTS, engineRunner, planItinerary, type RepairNote } from "@/lib/agent/planner";
 import type { TripRequest } from "@/lib/schemas/trip";
 
@@ -83,6 +84,42 @@ describe("planItinerary", () => {
     expect(planned.attempts).toBe(2);
     expect(planned.usage.inputTokens).toBe(20);
     expect(planned.usage.totalTokens).toBe(60);
+  });
+
+  it("re-prompts with the overrun when a strict budget is exceeded", async () => {
+    // One fixed plan whose total is just over the budget; the retry drops activities to fit.
+    const plan = buildMockItinerary(request);
+    const total = recomputeCostBreakdown(plan, request).totalMinor;
+    const tight = { ...request, budget: { ...request.budget, totalMinor: total - 1 } };
+    const cheaper = { ...plan, days: plan.days.map((d) => ({ ...d, activities: d.activities.slice(0, 1) })) };
+    const notes: (RepairNote | undefined)[] = [];
+    let calls = 0;
+    const run = async (_req: TripRequest, repair: RepairNote | undefined) => {
+      notes.push(repair);
+      calls += 1;
+      return resultWith(calls === 1 ? plan : cheaper);
+    };
+
+    const planned = await planItinerary(tight, run);
+
+    expect(planned.attempts).toBe(2);
+    expect(notes[1]?.issues[0]).toContain("budget:");
+    expect(planned.itinerary.budgetVerdict.fits).toBe(true);
+  });
+
+  it("returns the over-budget plan honestly after the last attempt", async () => {
+    const overBudget = { ...request, budget: { ...request.budget, totalMinor: 1000 } };
+    let calls = 0;
+    const run = async () => {
+      calls += 1;
+      return resultWith(buildMockItinerary(request));
+    };
+
+    const planned = await planItinerary(overBudget, run);
+
+    expect(calls).toBe(MAX_REPAIR_ATTEMPTS + 1);
+    expect(planned.attempts).toBe(MAX_REPAIR_ATTEMPTS + 1);
+    expect(planned.itinerary.budgetVerdict.fits).toBe(false);
   });
 
   it("throws after the repair budget is exhausted (three failures)", async () => {

@@ -26,6 +26,33 @@ export interface AiSdkEngineConfig {
 
 export type PromptBuilder = (request: TripRequest, repairIssues: string[]) => string;
 
+/**
+ * Billed price in USD per 1M tokens. Gemini runs on the free tier in this project, so its
+ * billed cost is $0; Groq is pay-as-you-go at the list price below.
+ */
+export interface TokenPrice {
+  inputPerMillionUsd: number;
+  outputPerMillionUsd: number;
+}
+
+export const BILLED_PRICES: Record<string, TokenPrice> = {
+  "groq:openai/gpt-oss-120b": { inputPerMillionUsd: 0.33, outputPerMillionUsd: 0.71 },
+};
+
+/** Converts token usage to milli-cents (1/100,000 USD). Unknown or free models cost 0. */
+export function costMilliCentsFor(
+  engineId: string,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): number {
+  const price = BILLED_PRICES[`${engineId}:${model}`];
+  if (!price) return 0;
+  const usd =
+    (inputTokens * price.inputPerMillionUsd + outputTokens * price.outputPerMillionUsd) / 1_000_000;
+  return Math.round(usd * 100_000);
+}
+
 /** Default prompt: the planner's system rules, the request as JSON, and any repair feedback. */
 export function buildPlannerPrompt(request: TripRequest, repairIssues: string[]): string {
   const today = new Date().toISOString().slice(0, 10);
@@ -89,7 +116,12 @@ export async function* streamItinerary(
       inputTokens: usage.inputTokens ?? 0,
       outputTokens: usage.outputTokens ?? 0,
       totalTokens: usage.totalTokens ?? 0,
-      costMilliCents: 0,
+      costMilliCents: costMilliCentsFor(
+        config.id,
+        config.model,
+        usage.inputTokens ?? 0,
+        usage.outputTokens ?? 0,
+      ),
     };
 
     // Forward the final day(s) that were not emitted during streaming.
