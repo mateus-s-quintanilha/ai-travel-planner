@@ -28,6 +28,44 @@ export function mapsSearchUrl(name: string, city?: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
+/**
+ * Kiwi.com deep search for one route and date pair (documented format:
+ * kiwi.com/deep?from=&to=&departure=&return=). The planner's `deepLink` is often
+ * just the airline homepage, so the Book link is built from the flight's own
+ * airports and dates instead.
+ */
+export function flightSearchUrl(input: {
+  originAirport: string;
+  destAirport: string;
+  departDate: string;
+  returnDate: string;
+}): string {
+  const params = new URLSearchParams({
+    from: input.originAirport,
+    to: input.destAirport,
+    departure: input.departDate,
+    return: input.returnDate,
+  });
+  return `https://www.kiwi.com/deep?${params.toString()}`;
+}
+
+/** Booking.com search for a named stay, filtered to the check-in and check-out dates when known. */
+export function lodgingSearchUrl(input: {
+  name: string;
+  city?: string;
+  checkIn?: string;
+  checkOut?: string;
+}): string {
+  const params = new URLSearchParams({
+    ss: [input.name, input.city].filter(Boolean).join(", "),
+  });
+  if (input.checkIn && input.checkOut) {
+    params.set("checkin", input.checkIn);
+    params.set("checkout", input.checkOut);
+  }
+  return `https://www.booking.com/searchresults.html?${params.toString()}`;
+}
+
 export function engineLabel(engine: string): string {
   return ENGINE_LABELS[engine as EngineId] ?? engine;
 }

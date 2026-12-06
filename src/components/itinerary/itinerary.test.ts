@@ -23,6 +23,8 @@ import {
   formatDuration,
   isDemoMode,
   engineLabel,
+  flightSearchUrl,
+  lodgingSearchUrl,
   sharePercent,
 } from "./display";
 
@@ -86,6 +88,41 @@ const markup = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(element);
 
 // ---------- Money formatting ----------
+
+describe("flightSearchUrl", () => {
+  it("builds a Kiwi deep link with the route and both dates", () => {
+    const url = new URL(
+      flightSearchUrl({
+        originAirport: "DUB",
+        destAirport: "LIS",
+        departDate: "2027-03-08",
+        returnDate: "2027-03-12",
+      }),
+    );
+    expect(url.origin + url.pathname).toBe("https://www.kiwi.com/deep");
+    expect(url.searchParams.get("from")).toBe("DUB");
+    expect(url.searchParams.get("to")).toBe("LIS");
+    expect(url.searchParams.get("departure")).toBe("2027-03-08");
+    expect(url.searchParams.get("return")).toBe("2027-03-12");
+  });
+});
+
+describe("lodgingSearchUrl", () => {
+  it("searches Booking.com for the hotel in the city with the stay dates", () => {
+    const url = new URL(
+      lodgingSearchUrl({
+        name: "Hotel Avenida Palace",
+        city: "Lisbon",
+        checkIn: "2027-03-08",
+        checkOut: "2027-03-12",
+      }),
+    );
+    expect(url.hostname).toBe("www.booking.com");
+    expect(url.searchParams.get("ss")).toBe("Hotel Avenida Palace, Lisbon");
+    expect(url.searchParams.get("checkin")).toBe("2027-03-08");
+    expect(url.searchParams.get("checkout")).toBe("2027-03-12");
+  });
+});
 
 describe("formatMoney", () => {
   it("renders integer cents as euros with two decimals", () => {

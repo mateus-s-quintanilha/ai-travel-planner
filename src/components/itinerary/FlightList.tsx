@@ -1,13 +1,15 @@
 import { formatMoney } from "@/lib/format/money";
 import type { Itinerary } from "@/lib/schemas/trip";
-import { formatDayDate } from "./display";
+import { flightSearchUrl, formatDayDate } from "./display";
 import { EstimateLabel } from "./EstimateLabel";
+import { LiveFareButton } from "./LiveFareButton";
 
 type Flight = Itinerary["flights"][number];
 
 interface FlightListProps {
   flights: Flight[];
   currency: string;
+  adults: number;
   className?: string;
 }
 
@@ -15,7 +17,7 @@ interface FlightListProps {
  * Flight options with the dates the planner chose (or the traveller set). Prices
  * are per person and always labelled as estimates (FR-008).
  */
-export function FlightList({ flights, currency, className = "" }: FlightListProps) {
+export function FlightList({ flights, currency, adults, className = "" }: FlightListProps) {
   if (flights.length === 0) return null;
 
   return (
@@ -46,16 +48,22 @@ export function FlightList({ flights, currency, className = "" }: FlightListProp
                 {formatMoney(flight.pricePerPersonMinor, currency)}
                 <span className="font-semibold text-[#71817e]"> / person</span>
               </p>
-              {flight.deepLink ? (
-                <a
-                  href={flight.deepLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[9px] font-bold text-teal underline underline-offset-2"
-                >
-                  Book
-                </a>
-              ) : null}
+              <LiveFareButton
+                from={flight.originAirport}
+                to={flight.destAirport}
+                departDate={flight.departDate}
+                returnDate={flight.returnDate}
+                adults={adults}
+                currency={currency}
+              />
+              <a
+                href={flightSearchUrl(flight)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[9px] font-bold text-teal underline underline-offset-2"
+              >
+                Book
+              </a>
             </div>
           </li>
         ))}

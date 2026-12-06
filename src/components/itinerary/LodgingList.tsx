@@ -1,11 +1,18 @@
 import { formatEuro } from "@/lib/format/money";
 import type { Itinerary } from "@/lib/schemas/trip";
+import { lodgingSearchUrl } from "./display";
 import { EstimateLabel } from "./EstimateLabel";
+import { LiveRateButton } from "./LiveRateButton";
 
 type Lodging = Itinerary["lodging"][number];
 
 interface LodgingListProps {
   lodging: Lodging[];
+  city?: string;
+  checkIn?: string;
+  checkOut?: string;
+  adults: number;
+  currency: string;
   className?: string;
 }
 
@@ -13,7 +20,7 @@ interface LodgingListProps {
  * Lodging options the planner suggested. Nightly prices are estimates (FR-008),
  * so each one carries the estimate label next to the figure.
  */
-export function LodgingList({ lodging, className = "" }: LodgingListProps) {
+export function LodgingList({ lodging, city, checkIn, checkOut, adults, currency, className = "" }: LodgingListProps) {
   if (lodging.length === 0) return null;
 
   return (
@@ -45,16 +52,27 @@ export function LodgingList({ lodging, className = "" }: LodgingListProps) {
             </div>
             <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-[9px] font-semibold text-[#71817e]">{option.fitsParty}</p>
-              {option.deepLink ? (
+              <div className="flex flex-wrap items-baseline gap-2">
+                {city && checkIn && checkOut ? (
+                  <LiveRateButton
+                    name={option.name}
+                    city={city}
+                    checkIn={checkIn}
+                    checkOut={checkOut}
+                    adults={adults}
+                    currency={currency}
+                    fallbackHref={lodgingSearchUrl({ name: option.name, city, checkIn, checkOut })}
+                  />
+                ) : null}
                 <a
-                  href={option.deepLink}
+                  href={lodgingSearchUrl({ name: option.name, city, checkIn, checkOut })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[9px] font-bold text-teal underline underline-offset-2"
                 >
                   View / book
                 </a>
-              ) : null}
+              </div>
             </div>
           </li>
         ))}

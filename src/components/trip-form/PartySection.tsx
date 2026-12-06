@@ -33,6 +33,9 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
     onChange({ childrenAges: values.childrenAges.filter((_, i) => i !== index) });
   };
 
+  // Solo travellers are always one adult; the controls stay visible but locked.
+  const isSolo = values.partyType === "solo";
+
   return (
     <FormCard step="04" title="Who's going">
       <div className="space-y-[18px]">
@@ -45,7 +48,13 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
                 type="button"
                 className={`${chipClass} ${values.partyType === option.value ? chipActiveClass : ""}`}
                 aria-pressed={values.partyType === option.value}
-                onClick={() => onChange({ partyType: option.value })}
+                onClick={() =>
+                  onChange(
+                    option.value === "solo"
+                      ? { partyType: option.value, adults: "1" }
+                      : { partyType: option.value },
+                  )
+                }
               >
                 {option.label}
               </button>
@@ -61,7 +70,7 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
                 type="button"
                 className="grid h-[33px] w-[33px] place-items-center rounded-full border border-[#d8e1de] bg-paper text-sm font-bold text-teal transition hover:bg-teal-soft"
                 onClick={() => onChange({ adults: clampAdults(values.adults, -1) })}
-                disabled={Number(values.adults) <= 1}
+                disabled={isSolo || Number(values.adults) <= 1}
                 aria-label="Remove one adult"
               >
                 −
@@ -71,6 +80,7 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
                 className="h-[38px] w-12 rounded-[10px] border border-[#d9e1df] bg-[#fcfdfc] text-center text-xs font-bold text-ink-deep outline-none focus:border-teal"
                 value={values.adults}
                 onChange={(event) => onChange({ adults: digitsOnly(event.target.value) })}
+                disabled={isSolo}
                 inputMode="numeric"
                 aria-invalid={Boolean(errors.adults)}
                 aria-describedby={errors.adults ? "trip-adults-error" : undefined}
@@ -79,6 +89,7 @@ export function PartySection({ values, errors, onChange }: SectionProps) {
                 type="button"
                 className="grid h-[33px] w-[33px] place-items-center rounded-full border border-[#d8e1de] bg-paper text-sm font-bold text-teal transition hover:bg-teal-soft"
                 onClick={() => onChange({ adults: clampAdults(values.adults, 1) })}
+                disabled={isSolo}
                 aria-label="Add one adult"
               >
                 +
