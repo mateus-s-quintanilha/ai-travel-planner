@@ -26,8 +26,17 @@ Copy `.env.example` to `.env` and fill in what you have. Everything except
 | Variable | Used for |
 |---|---|
 | `DATABASE_URL` | SQLite file (dev), e.g. `file:./dev.db` |
-| `OPENAI_API_KEY` | Planner/evaluator LLM calls (Phase 1+) |
+| `LLM_PROVIDER_CHAIN` | Engine order, e.g. `gemini,groq,mock`. Default `gemini,groq,mock` |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Primary engine (Gemini free tier). Get a key at aistudio.google.com |
+| `GROQ_API_KEY` / `GROQ_MODEL` | Rate-limit fallback. Optional. Get a key at console.groq.com/keys |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_HOST` | Tracing; unset = no-op tracer |
+
+**Chain behaviour:** a rate-limit (429) or auth error switches to the next engine before the first
+streamed day. If every engine is exhausted, the app serves the deterministic `mock` engine and shows a
+**demo mode** banner, so no plan is ever silently faked. Trips record which engine produced them.
+
+**Live check (only the Gemini key is required):** set `GEMINI_API_KEY` in `.env`, run `npm run dev`,
+then submit the form. The provenance line should name `gemini` and show a cost near $0.00.
 
 ## Layout
 

@@ -26,7 +26,7 @@ export const errorClass = "mt-1.5 text-[10px] font-bold text-coral";
 export const hintClass = "mt-1.5 text-[9px] leading-relaxed text-muted";
 
 export const cardClass =
-  "rounded-2xl border border-line bg-paper p-6 shadow-[0_6px_24px_#15403d0b]";
+  "@container min-w-0 rounded-2xl border border-line bg-paper p-6 shadow-[0_6px_24px_#15403d0b]";
 
 export const legendClass =
   "mb-5 flex w-full items-center gap-2.5 font-display text-base font-bold text-ink-deep";
@@ -34,4 +34,4 @@ export const legendClass =
 export const legendNumberClass =
   "grid h-7 w-7 place-items-center rounded-[9px] bg-teal-soft text-[9px] font-extrabold text-teal";
 
-export const fieldGridClass = "grid gap-[11px] sm:grid-cols-[1.3fr_1fr_1fr]";
+export const fieldGridClass = "grid gap-[11px] @md:grid-cols-[1.3fr_1fr_1fr]";

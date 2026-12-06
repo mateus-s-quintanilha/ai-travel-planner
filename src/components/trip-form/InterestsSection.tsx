@@ -11,7 +11,7 @@ interface SectionProps {
 export function InterestsSection({ values, onChange }: SectionProps) {
   return (
     <FormCard step="06" title="Interests & food">
-      <div className="grid gap-[11px] sm:grid-cols-2">
+      <div className="grid gap-[11px] @md:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="trip-interests">
             What you love

@@ -69,7 +69,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
       className="mx-auto w-full max-w-3xl space-y-4"
       aria-label="Trip request"
     >
-      <div className="space-y-4 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
+      <div className="space-y-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-4 md:space-y-0">
         <DestinationSection values={values} errors={errors} onChange={change} />
         <DatesSection values={values} errors={errors} onChange={change} />
         <BudgetSection values={values} errors={errors} onChange={change} />
