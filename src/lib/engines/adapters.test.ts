@@ -2,7 +2,12 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
-import { buildPlannerPrompt, AiSdkEngine, streamItinerary } from "@/lib/engines/ai-sdk";
+import {
+  buildPlannerPrompt,
+  AiSdkEngine,
+  costMilliCentsFor,
+  streamItinerary,
+} from "@/lib/engines/ai-sdk";
 import { createGeminiEngine } from "@/lib/engines/gemini";
 import { createGroqEngine } from "@/lib/engines/groq";
 import { buildMockItinerary } from "@/lib/engines/mock";
@@ -58,6 +63,21 @@ describe("buildPlannerPrompt", () => {
     const prompt = buildPlannerPrompt(request, ["days.0.activities: Too big"]);
     expect(prompt).toContain("failed validation");
     expect(prompt).toContain("- days.0.activities: Too big");
+  });
+});
+
+describe("costMilliCentsFor", () => {
+  it("is zero for the free-tier Gemini model", () => {
+    expect(costMilliCentsFor("gemini", "gemini-3.5-flash-lite", 1_000_000, 1_000_000)).toBe(0);
+  });
+
+  it("prices Groq gpt-oss-120b at $0.33 input and $0.71 output per 1M tokens", () => {
+    // $0.33 + $0.71 = $1.04 => 104,000 milli-cents (1 milli-cent = 1/100,000 USD).
+    expect(costMilliCentsFor("groq", "openai/gpt-oss-120b", 1_000_000, 1_000_000)).toBe(104_000);
+  });
+
+  it("returns zero for models without a billed price", () => {
+    expect(costMilliCentsFor("groq", "unknown-model", 5000, 5000)).toBe(0);
   });
 });
 
