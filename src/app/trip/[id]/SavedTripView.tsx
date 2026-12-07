@@ -2,22 +2,18 @@
 
 // TripCraft AI — the stored-trip page body (task T019).
 //
-// A read-only view of a plan that already exists: the same itinerary
-// components the live result uses, driven by the stored JSON, with the demo
-// banner and provenance line that keep a re-opened plan honest (FR-012,
-// FR-017, FR-021).
+// A read-only view of a plan that already exists: the same `ItineraryLayout` and
+// `TripAside` the live result uses (so the two screens cannot drift), driven by
+// the stored JSON, with the demo banner and provenance line that keep a
+// re-opened plan honest (FR-012, FR-017, FR-021).
 
 import Link from "next/link";
 import { useState } from "react";
-import { ActivityCard } from "@/components/itinerary/ActivityCard";
-import { BudgetVerdict } from "@/components/itinerary/BudgetVerdict";
-import { CostBreakdown } from "@/components/itinerary/CostBreakdown";
 import { DayTabs } from "@/components/itinerary/DayTabs";
 import { DemoBanner } from "@/components/itinerary/DemoBanner";
-import { FlightList } from "@/components/itinerary/FlightList";
-import { LodgingList } from "@/components/itinerary/LodgingList";
-import { MealList } from "@/components/itinerary/MealList";
+import { ItineraryLayout } from "@/components/itinerary/ItineraryLayout";
 import { ProvenanceLine } from "@/components/itinerary/ProvenanceLine";
+import { TripAside } from "@/components/itinerary/TripAside";
 import { engineLabel } from "@/components/itinerary/display";
 import { pickActiveDay } from "@/components/planner/progress";
 import type { SavedTrip, TripVersionSummary } from "./load-trip";
@@ -107,54 +103,17 @@ export function SavedTripView({ trip, earlierVersions }: SavedTripViewProps) {
           onSelect={setRequestedDay}
         />
 
-        <div className="mx-auto grid w-full max-w-[1240px] gap-5 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0">
-            {day ? (
-              <>
-                <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-                  <div>
-                    <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-[#869692]">
-                      Day {day.dayNumber}
-                    </p>
-                    <h2 className="mt-1 font-display text-[18px] font-extrabold text-ink-deep">
-                      {day.theme ?? day.cluster}
-                    </h2>
-                  </div>
-                  <p className="text-[9px] font-semibold text-[#869692]">
-                    {day.cluster} · {day.walkingKmEstimate.toFixed(1)} km on foot
-                  </p>
-                </div>
-
-                <div className="grid gap-3">
-                  {day.activities.map((activity, index) => (
-                    <ActivityCard
-                      key={`${day.dayNumber}-${index}`}
-                      activity={activity}
-                      index={index + 1}
-                      city={plan.destination.city}
-                    />
-                  ))}
-                </div>
-
-                <MealList
-                  meals={day.meals}
-                  city={plan.destination.city}
-                  className="mt-3"
-                />
-
-                {day.transitNotes ? (
-                  <p className="mt-3 rounded-[10px] bg-[#f2f5f4] px-3 py-2 text-[9px] leading-relaxed text-[#6c7e7a]">
-                    {day.transitNotes}
-                  </p>
-                ) : null}
-              </>
-            ) : (
-              <p className="rounded-xl border border-line bg-paper p-6 text-[11px] text-muted">
-                This plan has no days stored.
-              </p>
-            )}
-
-            {plan.practicalNotes.length > 0 ? (
+        <ItineraryLayout
+          day={day}
+          city={plan.destination.city}
+          dayHeading="h2"
+          empty={
+            <p className="rounded-xl border border-line bg-paper p-6 text-[11px] text-muted">
+              This plan has no days stored.
+            </p>
+          }
+          dayFooter={
+            plan.practicalNotes.length > 0 ? (
               <section
                 aria-label="Good to know"
                 className="mt-5 rounded-2xl border border-line bg-paper p-5"
@@ -176,59 +135,40 @@ export function SavedTripView({ trip, earlierVersions }: SavedTripViewProps) {
                   ))}
                 </ul>
               </section>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col gap-3">
-            {plan.flights.length > 0 ? (
-              <FlightList
-                flights={plan.flights}
-                currency={plan.costBreakdown.currency}
-                adults={adults}
-              />
-            ) : null}
-            {plan.lodging.length > 0 ? (
-              <LodgingList
-                lodging={plan.lodging}
-                city={plan.destination.city}
-                checkIn={plan.flights[0]?.departDate ?? plan.days[0]?.date}
-                checkOut={
-                  plan.flights[0]?.returnDate ?? plan.days[plan.days.length - 1]?.date
-                }
-                adults={adults}
-                currency={plan.costBreakdown.currency}
-              />
-            ) : null}
-            <CostBreakdown breakdown={plan.costBreakdown} />
-            <BudgetVerdict
-              verdict={plan.budgetVerdict}
-              totalMinor={plan.costBreakdown.totalMinor}
+            ) : null
+          }
+          aside={
+            <TripAside
+              plan={plan}
+              adults={adults}
+              extra={
+                earlierVersions.length > 0 ? (
+                  <section
+                    aria-label="Earlier versions"
+                    className="rounded-2xl border border-line bg-paper p-5 shadow-[0_6px_24px_#15403d0b]"
+                  >
+                    <h2 className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#869692]">
+                      Earlier versions
+                    </h2>
+                    <ul className="mt-2.5 grid gap-2">
+                      {earlierVersions.map((version) => (
+                        <li key={version.id}>
+                          <Link
+                            href={`/trip/${encodeURIComponent(version.id)}`}
+                            className="text-[10px] font-bold text-teal underline underline-offset-2"
+                          >
+                            {versionDate(version.createdAt)} ·{" "}
+                            {engineLabel(version.engineUsed ?? "")}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null
+              }
             />
-
-            {earlierVersions.length > 0 ? (
-              <section
-                aria-label="Earlier versions"
-                className="rounded-2xl border border-line bg-paper p-5 shadow-[0_6px_24px_#15403d0b]"
-              >
-                <h2 className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#869692]">
-                  Earlier versions
-                </h2>
-                <ul className="mt-2.5 grid gap-2">
-                  {earlierVersions.map((version) => (
-                    <li key={version.id}>
-                      <Link
-                        href={`/trip/${encodeURIComponent(version.id)}`}
-                        className="text-[10px] font-bold text-teal underline underline-offset-2"
-                      >
-                        {versionDate(version.createdAt)} · {engineLabel(version.engineUsed ?? "")}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-          </div>
-        </div>
+          }
+        />
       </main>
     </>
   );

@@ -6,19 +6,17 @@
 // (progress → days appearing one by one), the finished itinerary with its share
 // link, and the failure state that keeps every answer the reader typed (FR-018).
 // All rendering is driven by the validated partial itinerary — no field is
-// re-parsed or re-derived from model text (contracts/api.md § 3).
+// re-parsed or re-derived from model text (contracts/api.md § 3). The result's
+// day and side columns are `ItineraryLayout` + `TripAside`, shared with the
+// stored-trip page (T019).
 
 import { useEffect, useRef, useState } from "react";
-import { ActivityCard } from "@/components/itinerary/ActivityCard";
-import { BudgetVerdict } from "@/components/itinerary/BudgetVerdict";
-import { CostBreakdown } from "@/components/itinerary/CostBreakdown";
 import { DayTabs } from "@/components/itinerary/DayTabs";
 import { DemoBanner } from "@/components/itinerary/DemoBanner";
-import { FlightList } from "@/components/itinerary/FlightList";
-import { LodgingList } from "@/components/itinerary/LodgingList";
-import { engineLabel } from "@/components/itinerary/display";
-import { MealList } from "@/components/itinerary/MealList";
+import { ItineraryLayout } from "@/components/itinerary/ItineraryLayout";
 import { ProvenanceLine } from "@/components/itinerary/ProvenanceLine";
+import { TripAside } from "@/components/itinerary/TripAside";
+import { engineLabel } from "@/components/itinerary/display";
 import { TripForm } from "@/components/trip-form/TripForm";
 import { useGeneration } from "@/hooks/useGeneration";
 import type { TripRequest } from "@/lib/schemas/trip";
@@ -181,9 +179,12 @@ export function PlannerExperience() {
               className="mt-6"
             />
 
-            <div className="mx-auto grid w-full max-w-[1240px] gap-5 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-              <div className="min-w-0">
-                {!day && isStreaming ? (
+            <ItineraryLayout
+              day={day}
+              city={destination?.city}
+              dayHeading="h3"
+              empty={
+                isStreaming ? (
                   <div aria-hidden="true" className="grid gap-3">
                     {[0, 1, 2].map((slot) => (
                       <div
@@ -197,95 +198,40 @@ export function PlannerExperience() {
                       </div>
                     ))}
                   </div>
-                ) : day ? (
-                  <>
-                    <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-                      <div>
-                        <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-[#869692]">
-                          Day {day.dayNumber}
-                        </p>
-                        <h3 className="mt-1 font-display text-[18px] font-extrabold text-ink-deep">
-                          {day.theme ?? day.cluster}
-                        </h3>
-                      </div>
-                      <p className="text-[9px] font-semibold text-[#869692]">
-                        {day.cluster} · {day.walkingKmEstimate.toFixed(1)} km on foot
-                      </p>
-                    </div>
-
-                    <div className="grid gap-3">
-                      {day.activities.map((activity, index) => (
-                        <ActivityCard
-                          key={`${day.dayNumber}-${index}`}
-                          activity={activity}
-                          index={index + 1}
-                          city={destination?.city}
-                        />
-                      ))}
-                    </div>
-
-                    <MealList meals={day.meals} city={destination?.city} className="mt-3" />
-
-                    {day.transitNotes ? (
-                      <p className="mt-3 rounded-[10px] bg-[#f2f5f4] px-3 py-2 text-[9px] leading-relaxed text-[#6c7e7a]">
-                        {day.transitNotes}
-                      </p>
-                    ) : null}
-                  </>
                 ) : (
                   <p className="rounded-xl border border-line bg-paper p-6 text-[11px] text-muted">
                     The first day is on its way.
                   </p>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-3">
-                {plan?.flights?.length ? (
-                  <FlightList
-                    flights={plan.flights}
-                    currency={plan.costBreakdown?.currency ?? "EUR"}
-                    adults={state.request?.party.adults ?? 1}
-                  />
-                ) : null}
-                {plan?.lodging?.length ? (
-                  <LodgingList
-                    lodging={plan.lodging}
-                    city={destination?.city}
-                    checkIn={plan.flights?.[0]?.departDate ?? plan.days?.[0]?.date}
-                    checkOut={plan.flights?.[0]?.returnDate ?? plan.days?.[plan.days.length - 1]?.date}
-                    adults={state.request?.party.adults ?? 1}
-                    currency={plan.costBreakdown?.currency ?? "EUR"}
-                  />
-                ) : null}
-                {plan?.costBreakdown ? <CostBreakdown breakdown={plan.costBreakdown} /> : null}
-                {plan?.budgetVerdict ? (
-                  <BudgetVerdict
-                    verdict={plan.budgetVerdict}
-                    totalMinor={plan.costBreakdown?.totalMinor}
-                  />
-                ) : null}
-
-                {done ? (
-                  <section
-                    aria-label="Share this trip"
-                    className="rounded-2xl border border-line bg-paper p-5 shadow-[0_6px_24px_#15403d0b]"
-                  >
-                    <h2 className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#869692]">
-                      Saved · share link
-                    </h2>
-                    <p className="mt-2 text-[10px] leading-relaxed text-muted">
-                      This link reopens the same plan — nothing is regenerated.
-                    </p>
-                    <a
-                      href={sharePath(done.tripId)}
-                      className="mt-3 inline-block break-all text-[10px] font-bold text-teal underline underline-offset-2"
-                    >
-                      {sharePath(done.tripId)}
-                    </a>
-                  </section>
-                ) : null}
-              </div>
-            </div>
+                )
+              }
+              aside={
+                <TripAside
+                  plan={plan ?? {}}
+                  adults={state.request?.party.adults ?? 1}
+                  extra={
+                    done ? (
+                      <section
+                        aria-label="Share this trip"
+                        className="rounded-2xl border border-line bg-paper p-5 shadow-[0_6px_24px_#15403d0b]"
+                      >
+                        <h2 className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#869692]">
+                          Saved · share link
+                        </h2>
+                        <p className="mt-2 text-[10px] leading-relaxed text-muted">
+                          This link reopens the same plan — nothing is regenerated.
+                        </p>
+                        <a
+                          href={sharePath(done.tripId)}
+                          className="mt-3 inline-block break-all text-[10px] font-bold text-teal underline underline-offset-2"
+                        >
+                          {sharePath(done.tripId)}
+                        </a>
+                      </section>
+                    ) : null
+                  }
+                />
+              }
+            />
           </section>
         ) : null}
       </main>
