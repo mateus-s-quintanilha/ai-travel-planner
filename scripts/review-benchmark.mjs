@@ -116,7 +116,7 @@ const matched = [...results.values()].filter((r) => r.comments.length > 0);
 const missing = [...results.values()].filter((r) => r.comments.length === 0);
 const duplicates = matched.reduce((sum, r) => sum + r.comments.length - 1, 0);
 const scoredComments = comments.filter((c) => fixturePaths.has(c.path)).length;
-const matchedComments = matched.length;
+const matchedComments = matched.reduce((sum, r) => sum + r.comments.length, 0);
 const otherComments = comments.length - scoredComments;
 
 const recall = matched.length / findings.length;
