@@ -327,11 +327,39 @@ jobs:
           fi
 
           RAW_CONTENT=$(printf '%s' "$RESPONSE" | jq -r '.choices[0].message.content // empty' 2>/dev/null || true)
-          # Some models wrap the JSON in markdown fences despite the prompt. Strip a
-          # leading ```lang line and a trailing ``` line so the review parses and
-          # flows through the added-lines filter + degenerate-output guard instead
-          # of being posted raw to the PR.
-          REVIEW_JSON=$(printf '%s' "$RAW_CONTENT" | sed -E '1{/^```[[:alnum:]]*$/d}; ${/^```$/d}')
+          # Models wrap the JSON in fences, prepend prose, or append a closing
+          # remark despite the prompt. Keep the first balanced JSON object and
+          # drop everything around it: a review that parses must not be thrown
+          # away over a stray trailing line, which is what happened when this
+          # used to rely on the outer text being exactly one JSON value.
+          REVIEW_JSON=$(printf '%s' "$RAW_CONTENT" | node -e '
+          let s = "";
+          process.stdin.on("data", (d) => (s += d)).on("end", () => {
+            const start = s.indexOf("{");
+            if (start === -1) return;
+            let depth = 0;
+            let inStr = false;
+            let esc = false;
+            for (let i = start; i < s.length; i++) {
+              const ch = s[i];
+              if (inStr) {
+                if (esc) esc = false;
+                else if (ch === "\\") esc = true;
+                else if (ch === "\"") inStr = false;
+                continue;
+              }
+              if (ch === "\"") inStr = true;
+              else if (ch === "{") depth++;
+              else if (ch === "}") {
+                depth--;
+                if (depth === 0) {
+                  process.stdout.write(s.slice(start, i + 1));
+                  return;
+                }
+              }
+            }
+          });
+          ')
 
           # Model reply should be a JSON object: {summary, comments:[{path,line,severity,message}]}
           SUMMARY=$(printf '%s' "$REVIEW_JSON" | jq -r '.summary // empty' 2>/dev/null || true)
