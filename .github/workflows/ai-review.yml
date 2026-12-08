@@ -232,8 +232,8 @@ jobs:
           RESPONSE=""
           CURL_RC=0
           HTTP_CODE=""
-          # Consecutive *instant* failures (degenerate replies or HTTP 429)
-          # mean the free-tier pool is saturated: the remaining models will
+          # Consecutive *instant* HTTP 429 failures mean the free-tier pool
+          # is saturated: the remaining models will
           # stall for minutes each (observed: 17 min of foregone 240s
           # timeouts on earlier PR). After 3, abort with a clear message
           # instead of grinding the whole fallback loop.
@@ -291,15 +291,8 @@ jobs:
                 # Degenerate snippet — not a review. Retrying this model is
                 # cheap (~2s), so give it attempt 2 before moving on, and count
                 # it as an instant failure toward the saturation abort.
-                INSTANT_FAILS=$((INSTANT_FAILS + 1))
-                echo "::warning::Model $MODEL returned degenerate output (${#CONTENT} chars) — instant fail $INSTANT_FAILS/3; retrying..."
-                if [ "$INSTANT_FAILS" -ge 3 ]; then
-                  echo "::warning::Free-tier pool saturated ($INSTANT_FAILS consecutive instant failures); aborting fallback loop."
-                  gh pr comment "$PR_NUMBER" --body "🤖 AI review failed: OpenRouter free-tier pool is saturated right now (degenerate responses from every model). Retry the review in a few hours, or rely on the quality gate — it is green unless the check says otherwise." || true
-                  exit 0
-                fi
-                sleep 2
-                continue
+                echo "::warning::Model $MODEL returned degenerate output (${#CONTENT} chars); trying next model."
+                break
               fi
               if [ "$HTTP_CODE" = "429" ]; then
                 INSTANT_FAILS=$((INSTANT_FAILS + 1))
