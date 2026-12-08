@@ -27,9 +27,8 @@ jobs:
       github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && startsWith(github.event.comment.body || '', '/review'))
     runs-on: ubuntu-latest
-    # Must exceed 2 attempts x 4 models x 420s worst case so the failure path
-    # (comment + exit 0) always runs instead of being killed. The two slowest
-    # models timing out plus a third answering lands around 20 minutes.
+    # Must exceed 2 attempts x 4 models x 360s (48 min) plus ~2 min of gates so
+    # the failure path (comment + exit 0) always runs instead of being killed.
     timeout-minutes: 60
     # Reviews are informational: never turn the PR red if the API hiccups.
     continue-on-error: true
@@ -271,7 +270,7 @@ jobs:
               # exit 28 = timeout (HTTP_CODE 000), 429/5xx = OpenRouter rejecting.
               CURL_RC=0
               RESP_FILE=$(mktemp)
-              HTTP_CODE=$(curl -sS --max-time 420 -o "$RESP_FILE" -w '%{http_code}' \
+              HTTP_CODE=$(curl -sS --max-time 360 -o "$RESP_FILE" -w '%{http_code}' \
                 https://openrouter.ai/api/v1/chat/completions \
                 -H "Authorization: Bearer $OPENROUTER_API_KEY" \
                 -H "Content-Type: application/json" \
