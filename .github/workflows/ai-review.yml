@@ -429,10 +429,14 @@ jobs:
             const union = A.size + B.size - inter;
             return union === 0 ? 0 : inter / union;
           };
+          // The shorter side has to be substantial before a substring match
+          // counts: `e.includes(c)` used to accept a lone `}` as evidence for a
+          // whole line, which let a comment anchor to the wrong line.
           const evidenceMatches = (evidence, content) => {
             const e = lower(evidence), c = lower(content);
             if (!e || !c) return false;
-            if (e.length >= 12 && (c.includes(e) || e.includes(c))) return true;
+            const [shortSide, longSide] = e.length <= c.length ? [e, c] : [c, e];
+            if (shortSide.length >= 12 && longSide.includes(shortSide)) return true;
             return jaccard(toks(e), toks(c)) >= 0.5;
           };
 
@@ -504,15 +508,31 @@ jobs:
 
           for (const c of comments) {
             const path = String(c.path ?? '');
-            const line = Number(c.line ?? -1);
+            let line = Number(c.line ?? -1);
             const message = String(c.message ?? '');
             const evidence = String(c.evidence ?? '');
             const suggestion = typeof c.suggestion === 'string' ? c.suggestion : '';
             const severity = String(c.severity ?? 'SUGGESTION').toUpperCase();
 
-            const key = path + '\t' + line;
-            const content = added.get(key);
-            if (!content) { drop({ path, line, message }, 'position: ' + key + ' is not an added line'); continue; }
+            // Blank added lines are legitimate comment targets, and models
+            // routinely count lines a couple off because they see the file
+            // contents and the diff together. Keep the exact line when the
+            // evidence matches it; otherwise look for a nearby added line that
+            // carries that evidence, so the comment still lands on the code it
+            // describes. A comment with no such anchor is still dropped.
+            const at = (ln) => (added.has(path + '\t' + ln) ? added.get(path + '\t' + ln) : undefined);
+            let content = at(line);
+            if (content === undefined || (evidence && !evidenceMatches(evidence, content))) {
+              for (const delta of [-1, 1, -2, 2, -3, 3]) {
+                const candidate = at(line + delta);
+                if (candidate !== undefined && evidenceMatches(evidence, candidate)) {
+                  line += delta;
+                  content = candidate;
+                  break;
+                }
+              }
+            }
+            if (content === undefined) { drop({ path, line, message }, 'position: ' + path + ':' + line + ' is not an added line'); continue; }
 
             const dkey = path + '|' + line + '|' + lower(message).slice(0, 120);
             if (seen.has(dkey)) { drop({ path, line, message }, 'duplicate within this review'); continue; }
@@ -530,7 +550,10 @@ jobs:
               const fileContent = norm(fileAdded.get(path) ?? '');
               const sn = norm(suggestion);
               if (sn.length >= 12 && (fileContent.includes(sn) || sn.includes(fileContent))) { drop({ path, line, message }, 'suggestion is already present in the file'); continue; }
-              if (jaccard(toks(sn), toks(content)) >= 0.65) { drop({ path, line, message }, 'suggestion duplicates the existing line'); continue; }
+              // Short lines share most of their tokens, so one changed token
+              // already scores ~0.7: require near-identical text before calling
+              // a suggestion a restatement of the line it replaces.
+              if (jaccard(toks(sn), toks(content)) >= 0.9) { drop({ path, line, message }, 'suggestion duplicates the existing line'); continue; }
             }
 
             const msgToks = [...new Set([
