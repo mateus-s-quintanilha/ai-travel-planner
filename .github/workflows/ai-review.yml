@@ -27,21 +27,22 @@ jobs:
       github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && startsWith(github.event.comment.body || '', '/review'))
     runs-on: ubuntu-latest
-    # Must exceed 2 attempts x 4 models x 240s worst case (~32 min) so the
-    # failure path (comment + exit 0) always runs instead of being killed.
-    timeout-minutes: 40
+    # Must exceed 2 attempts x 4 models x 420s worst case so the failure path
+    # (comment + exit 0) always runs instead of being killed. The two slowest
+    # models timing out plus a third answering lands around 20 minutes.
+    timeout-minutes: 60
     # Reviews are informational: never turn the PR red if the API hiccups.
     continue-on-error: true
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       # Free-only fallback list. openrouter/free (auto-route) is FIRST: it is the
-      # only model that reliably answers on the free tier (observed 8/10 runs;
-      # the pinned models time out at 90s almost every time, so routing through
-      # the router first keeps reviews fast). The pins stay as quality fallbacks
-      # when the router itself is down. Free models are retired often — refresh
-      # the pins with:
+      # model that most often answers on the free tier, so routing through the
+      # router first keeps reviews fast. The pins are fallbacks for when the
+      # router is down or too slow; all four were verified against
+      # /api/v1/models on 2026-12-08 (the previous pins had been retired and
+      # answered 404). Free models are retired often — refresh the pins with:
       #   curl -sS https://openrouter.ai/api/v1/models | jq -r '.data[].id' | grep ':free'
-      MODELS: openrouter/free,openai/gpt-oss-20b:free,google/gemma-4-31b-it:free,cohere/north-mini-code:free
+      MODELS: openrouter/free,nvidia/nemotron-3-ultra-550b-a55b:free,meta/muse-ember-1.1:free,~recursive/flint-latest:free
       MAX_CONTEXT_CHARS: 90000
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
 
@@ -270,7 +271,7 @@ jobs:
               # exit 28 = timeout (HTTP_CODE 000), 429/5xx = OpenRouter rejecting.
               CURL_RC=0
               RESP_FILE=$(mktemp)
-              HTTP_CODE=$(curl -sS --max-time 240 -o "$RESP_FILE" -w '%{http_code}' \
+              HTTP_CODE=$(curl -sS --max-time 420 -o "$RESP_FILE" -w '%{http_code}' \
                 https://openrouter.ai/api/v1/chat/completions \
                 -H "Authorization: Bearer $OPENROUTER_API_KEY" \
                 -H "Content-Type: application/json" \
