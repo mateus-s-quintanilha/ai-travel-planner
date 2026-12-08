@@ -42,7 +42,7 @@ jobs:
       # the pins with:
       #   curl -sS https://openrouter.ai/api/v1/models | jq -r '.data[].id' | grep ':free'
       MODELS: openrouter/free,openai/gpt-oss-20b:free,google/gemma-4-31b-it:free,cohere/north-mini-code:free
-      MAX_DIFF_CHARS: 30000
+      MAX_CONTEXT_CHARS: 90000
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
 
     steps:
@@ -162,11 +162,44 @@ jobs:
           ' 2>/dev/null || echo "package.json not readable")
           echo "Repo facts: $REPO_FACTS"
 
-          # Keep very large diffs within the model's context window.
-          if [ "$(wc -c < /tmp/pr.diff)" -gt "$MAX_DIFF_CHARS" ]; then
-            head -c "$MAX_DIFF_CHARS" /tmp/pr.diff > /tmp/pr.truncated.diff
-            mv /tmp/pr.truncated.diff /tmp/pr.diff
+          # Build the review context: the CURRENT contents of every changed text
+          # file followed by that file's diff. A bare diff hides the code the
+          # change has to fit into (callers, guards, invariants), so the model
+          # could only ever find line-sized problems. Budgets are explicit and
+          # anything left out is reported, never dropped silently.
+          MAX_FILE_CHARS="${MAX_FILE_CHARS:-20000}"
+          CONTEXT_FILE=/tmp/context.txt
+          : > "$CONTEXT_FILE"
+          INLINED=0
+          OMITTED=""
+          while IFS= read -r FILE; do
+            [ -n "$FILE" ] || continue
+            [ -f "$FILE" ] || continue
+            case "$FILE" in
+              *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.json|*.md|*.css|*.yml|*.yaml|*.prisma|*.sql|*.sh) ;;
+              *) OMITTED="$OMITTED $FILE (not a text file)"; continue ;;
+            esac
+            if [ "$(wc -c < "$CONTEXT_FILE")" -ge "$MAX_CONTEXT_CHARS" ]; then
+              OMITTED="$OMITTED $FILE (context budget exhausted)"
+              continue
+            fi
+            {
+              printf '\n=== FILE: %s (current contents) ===\n' "$FILE"
+              if [ "$(wc -c < "$FILE")" -gt "$MAX_FILE_CHARS" ]; then
+                head -c "$MAX_FILE_CHARS" "$FILE"
+                printf '\n... [file cut after %s of %s chars] ...\n' "$MAX_FILE_CHARS" "$(wc -c < "$FILE")"
+              else
+                cat "$FILE"
+              fi
+              printf '\n=== DIFF FOR %s ===\n' "$FILE"
+              git diff "$BASE"...HEAD -- "$FILE"
+            } >> "$CONTEXT_FILE"
+            INLINED=$((INLINED + 1))
+          done < <(git diff --name-only "$BASE"...HEAD -- . ':(exclude)package-lock.json')
+          if [ -n "$OMITTED" ]; then
+            echo "::warning::Not inlined in review context:$OMITTED"
           fi
+          echo "Review context: $INLINED file(s) inlined, $(wc -c < "$CONTEXT_FILE") chars."
 
           # Extract (path, new-file line) pairs for lines ADDED in this diff.
           # Only those lines can receive inline review comments.
@@ -212,18 +245,18 @@ jobs:
                 --arg repo_facts "$REPO_FACTS" \
                 --arg gates "$GATES" \
                 --arg prior "$PRIOR_SUMMARY" \
-                --rawfile diff /tmp/pr.diff \
+                --rawfile context /tmp/context.txt \
                 '{
                   model: $model,
                   temperature: 0.2,
                   messages: [
                     {
                       role: "system",
-                      content: ("You are a senior code reviewer for a Next.js 16 (App Router) + React 19 + TypeScript project using Tailwind CSS v4, Zod, Prisma (SQLite), the Vercel AI SDK and Vitest. Review the pull request diff. Be concise and concrete. Flag real issues only — avoid nitpicks and false positives. Reply in the language of the PR description if it is not English.\n\nREPO STACK (current versions — do not flag patterns as wrong based on older major versions):\n" + $repo_facts + "\n\nQUALITY GATES RESULT (run by the workflow on this exact commit — treat as authoritative; never claim something will break the build/tests when these pass):\n" + $gates)
+                      content: ("You are a senior code reviewer for a Next.js 16 (App Router) + React 19 + TypeScript project using Tailwind CSS v4, Zod, Prisma (SQLite), the Vercel AI SDK and Vitest. You are given the full current contents of every changed file, followed by the diff of that file. Read the surrounding code before judging a change. Be concise and concrete. Flag real issues only — avoid nitpicks and false positives. Reply in the language of the PR description if it is not English.\n\nREPO STACK (current versions — do not flag patterns as wrong based on older major versions):\n" + $repo_facts + "\n\nQUALITY GATES RESULT (run by the workflow on this exact commit — treat as authoritative; never claim something will break the build/tests when these pass):\n" + $gates)
                     },
                     {
                       role: "user",
-                      content: ("Review this pull request diff. Respond with ONLY a JSON object — no markdown fences, no extra text. Shape:\n{\"summary\": \"2-3 sentence overview of what the PR does and your overall impression\", \"comments\": [{\"path\": \"path/to/file.ts\", \"line\": 42, \"severity\": \"ERROR|WARNING|SUGGESTION\", \"message\": \"short description and suggested fix\", \"evidence\": \"the exact flagged line copied verbatim from the diff\", \"suggestion\": \"optional replacement code for that one line\"}]}\n\nRules:\n- \"path\" must match the diff exactly; \"line\" must be the line number in the NEW version of the file and must be a line added by this PR.\n- \"evidence\" is REQUIRED on every comment: copy the flagged line verbatim from the diff. If you cannot quote the exact line, do not write the comment.\n- \"suggestion\" is optional: for issues with a clear mechanical fix, include the full replacement for the flagged line only, with the same indentation as the original line. Never wrap it in markdown fences. Never suggest code that is already present in the file — check the flagged line first.\n- Flag only real issues, at most 5 comments. Focus on bugs, logic errors, missing error handling, security problems (hardcoded secrets, unsafe patterns), and Next.js/React/TypeScript pitfalls.\n- NEVER claim that an API, function, property, or export does not exist or is not valid: you cannot fully inspect the project dependencies, so you cannot prove absence. If unsure, omit the comment.\n- NEVER assert a fact you cannot verify from the provided files. If unsure about a library version, config, or ecosystem convention, phrase it as a question or omit it.\n- Do not comment on context lines that this PR does not add.\n- package-lock.json is excluded from this diff; do not comment on dependency version numbers.\n- Prefer returning an empty comments array over inventing issues.\n- If there are no issues, return {\"summary\": \"...\", \"comments\": []}.\n\nExamples of comments you must NOT write — patterns known to occur in this repo:\n- \"LayoutProps is not defined\" — LayoutProps IS a Next.js 16 generated route type (from .next/types); the type-check gate passing on this exact commit proves it resolves.\n- \"startTrace/getLangfuseClient may return null — handle it\" — null is the DOCUMENTED no-key behavior (src/lib/observability/langfuse.ts): observability is a no-op by design and call sites already handle null.\n- \"resolveEngineChain drops gemini/groq\" — by design (src/lib/env.ts): keyless engines are dropped and \"mock\" is the guaranteed last resort.\n- \"db is not exported / is not a valid PrismaClient\" — db IS the singleton in src/lib/db.ts; Prisma models (User, Trip, PriceSnapshot, EvalRun) are generated from prisma/schema.prisma.\n- \"requestJson/itineraryJson should be a JSON column\" — SQLite has no JSON columns; string columns validated by the Zod schemas in src/lib/schemas are a locked project decision.\n- \"Missing dependency in useEffect\" — when the diff adds no useEffect; do not claim a bug in code that is not there.\n\nAlready-raised review points on this PR (do NOT repeat them):\n" + $prior + "\n\nDiff (truncated to the first part if very large):\n" + $diff)
+                      content: ("Review the changed files, using the full file contents to confirm each finding against the code around it. Respond with ONLY a JSON object — no markdown fences, no extra text. Shape:\n{\"summary\": \"2-3 sentence overview of what the PR does and your overall impression\", \"comments\": [{\"path\": \"path/to/file.ts\", \"line\": 42, \"severity\": \"ERROR|WARNING|SUGGESTION\", \"message\": \"short description and suggested fix\", \"evidence\": \"the exact flagged line copied verbatim from the diff\", \"suggestion\": \"optional replacement code for that one line\"}]}\n\nRules:\n- \"path\" must match the diff exactly; \"line\" must be the line number in the NEW version of the file and must be a line added by this PR.\n- \"evidence\" is REQUIRED on every comment: copy the flagged line verbatim from the diff. If you cannot quote the exact line, do not write the comment.\n- \"suggestion\" is optional: for issues with a clear mechanical fix, include the full replacement for the flagged line only, with the same indentation as the original line. Never wrap it in markdown fences. Never suggest code that is already present in the file — check the flagged line first.\n- Flag every real issue you can ground in the files: at most 3 comments per file and at most 15 in total. Do not stop early just because you already have a few. Focus on bugs, logic errors, missing error handling, security problems (hardcoded secrets, unsafe patterns), and Next.js/React/TypeScript pitfalls.\n- NEVER claim that an API, function, property, or export does not exist or is not valid: you cannot fully inspect the project dependencies, so you cannot prove absence. If unsure, omit the comment.\n- NEVER assert a fact you cannot verify from the provided files. If unsure about a library version, config, or ecosystem convention, phrase it as a question or omit it.\n- Do not comment on context lines that this PR does not add.\n- package-lock.json is excluded from this diff; do not comment on dependency version numbers.\n- Prefer returning an empty comments array over inventing issues.\n- If there are no issues, return {\"summary\": \"...\", \"comments\": []}.\n\nExamples of comments you must NOT write — patterns known to occur in this repo:\n- \"LayoutProps is not defined\" — LayoutProps IS a Next.js 16 generated route type (from .next/types); the type-check gate passing on this exact commit proves it resolves.\n- \"startTrace/getLangfuseClient may return null — handle it\" — null is the DOCUMENTED no-key behavior (src/lib/observability/langfuse.ts): observability is a no-op by design and call sites already handle null.\n- \"resolveEngineChain drops gemini/groq\" — by design (src/lib/env.ts): keyless engines are dropped and \"mock\" is the guaranteed last resort.\n- \"db is not exported / is not a valid PrismaClient\" — db IS the singleton in src/lib/db.ts; Prisma models (User, Trip, PriceSnapshot, EvalRun) are generated from prisma/schema.prisma.\n- \"requestJson/itineraryJson should be a JSON column\" — SQLite has no JSON columns; string columns validated by the Zod schemas in src/lib/schemas are a locked project decision.\n- \"Missing dependency in useEffect\" — when the diff adds no useEffect; do not claim a bug in code that is not there.\n\nAlready-raised review points on this PR (do NOT repeat them):\n" + $prior + "\n\nChanged files (current contents, then the diff of each):\n" + $context)
                     }
                   ]
                 }')

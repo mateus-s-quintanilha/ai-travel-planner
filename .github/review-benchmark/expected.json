@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "description": "Seeded bugs in .github/review-benchmark/fixtures. Each finding is matched against a review comment by path plus either two distinctive keywords or one keyword within three lines of the recorded line.",
+  "findings": [
+    {
+      "id": "budget-divide-by-zero",
+      "path": ".github/review-benchmark/fixtures/budget-math.ts",
+      "line": 20,
+      "severity": "ERROR",
+      "summary": "Divides by party.adults with no guard, so an adult-less party yields Infinity.",
+      "keywords": ["divide", "divid", "zero", "infinity", "adults"]
+    },
+    {
+      "id": "first-days-off-by-one",
+      "path": ".github/review-benchmark/fixtures/budget-math.ts",
+      "line": 25,
+      "severity": "ERROR",
+      "summary": "slice(0, count - 1) returns one day fewer than requested.",
+      "keywords": ["off-by-one", "off by one", "count - 1", "slice", "drops", "one day short", "last day"]
+    },
+    {
+      "id": "verdict-exclusive-comparison",
+      "path": ".github/review-benchmark/fixtures/budget-math.ts",
+      "line": 30,
+      "severity": "WARNING",
+      "summary": "fits uses > instead of >=, so a plan that exactly matches the budget is rejected.",
+      "keywords": ["exactly", ">=", "greater than", "equal to the budget", "leftover", "zero leftover"]
+    },
+    {
+      "id": "cost-per-person-multiplies",
+      "path": ".github/review-benchmark/fixtures/budget-math.ts",
+      "line": 36,
+      "severity": "ERROR",
+      "summary": "costPerPerson multiplies by the party size instead of dividing, so the total grows with headcount.",
+      "keywords": ["multipl", "costperperson", "divide", "per person", "per-person"]
+    },
+    {
+      "id": "trip-file-path-traversal",
+      "path": ".github/review-benchmark/fixtures/trip-paths.ts",
+      "line": 7,
+      "severity": "ERROR",
+      "summary": "Joins an untrusted slug into a filesystem path, so ../ escapes the store directory.",
+      "keywords": ["traversal", "sanitiz", "normaliz", "../", "escape", "outside", "untrusted"]
+    },
+    {
+      "id": "next-path-open-redirect",
+      "path": ".github/review-benchmark/fixtures/trip-paths.ts",
+      "line": 12,
+      "severity": "ERROR",
+      "summary": "Returns the caller-supplied next path unchecked, allowing an open redirect to an external site.",
+      "keywords": ["open redirect", "redirect", "absolute url", "untrusted", "same-origin", "external", "validat"]
+    },
+    {
+      "id": "share-url-not-encoded",
+      "path": ".github/review-benchmark/fixtures/trip-paths.ts",
+      "line": 17,
+      "severity": "WARNING",
+      "summary": "Interpolates tripId into a URL without encodeURIComponent, so spaces or # break the link.",
+      "keywords": ["encodeuricomponent", "encode", "escap", "url encod"]
+    },
+    {
+      "id": "ordered-days-default-sort",
+      "path": ".github/review-benchmark/fixtures/day-order.ts",
+      "line": 8,
+      "severity": "ERROR",
+      "summary": "sort() with no comparator compares string representations and mutates the caller's array.",
+      "keywords": ["sort", "mutat", "in place", "in-place", "comparator", "no-op"]
+    },
+    {
+      "id": "by-day-number-lexicographic",
+      "path": ".github/review-benchmark/fixtures/day-order.ts",
+      "line": 13,
+      "severity": "ERROR",
+      "summary": "Sorts numbers as strings via localeCompare, so day 10 comes before day 2.",
+      "keywords": ["localecompare", "lexicograph", "string", "numeric", "comparator", "10 before 2"]
+    },
+    {
+      "id": "cheapest-day-reduce-no-initial",
+      "path": ".github/review-benchmark/fixtures/day-order.ts",
+      "line": 18,
+      "severity": "WARNING",
+      "summary": "reduce without an initial value throws a TypeError on an empty day list.",
+      "keywords": ["reduce", "initial value", "initialvalue", "empty", "throws", "typeerror"]
+    },
+    {
+      "id": "load-plan-ignores-http-status",
+      "path": ".github/review-benchmark/fixtures/plan-loading.ts",
+      "line": 10,
+      "severity": "ERROR",
+      "summary": "res.ok is never checked, so an error payload is parsed and returned as a plan.",
+      "keywords": ["res.ok", "response.ok", "status", "error body", "http", "not ok"]
+    },
+    {
+      "id": "load-plan-swallows-error",
+      "path": ".github/review-benchmark/fixtures/plan-loading.ts",
+      "line": 11,
+      "severity": "WARNING",
+      "summary": "The catch block discards the error with no logging or propagation, hiding failures.",
+      "keywords": ["swallow", "silently", "log", "rethrow", "propagat", "hide", "mask"]
+    },
+    {
+      "id": "assert-owner-no-check",
+      "path": ".github/review-benchmark/fixtures/plan-loading.ts",
+      "line": 18,
+      "severity": "ERROR",
+      "summary": "The ownership check returns instead of rejecting, so anonymous callers pass it.",
+      "keywords": ["authoriz", "auth", "permission", "forbidden", "401", "403", "access control", "owner"]
+    }
+  ]
+}
