@@ -53,6 +53,9 @@ if (findings.length === 0) {
   process.exit(2);
 }
 const fixturePaths = new Set(findings.map((f) => f.path));
+// Control files hold correct code only, so every comment on them is a false positive.
+const controlPaths = new Set(key.controls ?? []);
+for (const path of controlPaths) fixturePaths.add(path);
 
 function run(command, args) {
   return execFileSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
@@ -115,12 +118,20 @@ for (const comment of comments) {
 const matched = [...results.values()].filter((r) => r.comments.length > 0);
 const missing = [...results.values()].filter((r) => r.comments.length === 0);
 const duplicates = matched.reduce((sum, r) => sum + r.comments.length - 1, 0);
+// Comments on fixture or control files, scored against the key.
 const scoredComments = comments.filter((c) => fixturePaths.has(c.path)).length;
 const matchedComments = matched.reduce((sum, r) => sum + r.comments.length, 0);
+// Comments on paths outside the benchmark. Not judged for correctness, but counted.
 const otherComments = comments.length - scoredComments;
+// False positives: fixture or control comments that match no seeded finding.
+const falsePositives = unexpected.length;
+const controlComments = comments.filter((c) => controlPaths.has(c.path)).length;
 
 const recall = matched.length / findings.length;
+// Precision over the comments the key can judge (seeded fixtures plus controls).
 const precision = scoredComments === 0 ? 0 : matchedComments / scoredComments;
+// Precision including comments outside the benchmark files, which the key cannot judge.
+const allPrecision = comments.length === 0 ? 0 : matchedComments / comments.length;
 const pct = (n) => `${Math.round(n * 100)}%`;
 
 // ---------- output ----------
@@ -138,7 +149,10 @@ if (asJson) {
         commentsOnFixtures: scoredComments,
         unexpected: unexpected.map((c) => ({ path: c.path, line: c.line, body: c.body.slice(0, 200) })),
         duplicates,
+        falsePositives,
+        controlComments,
         commentsOnOtherFiles: otherComments,
+        precisionIncludingOtherFiles: allPrecision,
       },
       null,
       2,
@@ -153,7 +167,10 @@ if (asJson) {
     `Precision  ${pct(precision).padStart(4)}   ${matchedComments}/${scoredComments} fixture comments matched a seeded finding` +
       (duplicates > 0 ? `, ${duplicates} duplicate(s)` : ""),
   );
-  if (otherComments > 0) console.log(`           ${otherComments} comment(s) on other files were not scored`);
+  console.log(`False pos   ${String(falsePositives).padStart(4)}   comments on fixtures or controls that match no seeded finding (${controlComments} on controls)`);
+  if (otherComments > 0) {
+    console.log(`           ${otherComments} comment(s) on other files were not judged; precision over all comments: ${pct(allPrecision)}`);
+  }
   if (matchedComments + unexpected.length === 0) {
     console.log("           no comments on the fixture files at all - the review saw nothing here");
   }

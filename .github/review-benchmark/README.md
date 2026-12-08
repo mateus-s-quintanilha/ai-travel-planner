@@ -43,8 +43,13 @@ node scripts/review-benchmark.mjs --from-file comments.json
   signal: depth of review. A reviewer that comments on four obvious things and
   stops scores low here.
 - **Precision** — of the comments posted on the fixture files, how many match a
-  seeded bug. Comments on other files are not scored, so ordinary remarks about
-  the rest of the PR do not distort it.
+  seeded bug. Comments on other files are not judged, so ordinary remarks about
+  the rest of the PR do not distort it. The scorer also prints precision over all
+  comments, counting off-target ones as unmatched.
+- **False positives** — comments on the `controls` files, or on fixture lines
+  that match no seeded bug. `fixtures/clean-control.ts` holds only correct code,
+  so every comment there is a false positive by construction. Use this count to
+  check whether the review invents problems, since recall alone rewards noise.
 - **Missed** — the seeded bugs nobody mentioned. Read this list to see which
   class of bug the reviewer keeps missing.
 - **Not in the answer key** — comments on fixture files that match no seeded bug.

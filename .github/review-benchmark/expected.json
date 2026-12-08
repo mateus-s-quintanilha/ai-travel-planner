@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "controls": [".github/review-benchmark/fixtures/clean-control.ts"],
   "description": "Seeded bugs in .github/review-benchmark/fixtures. Each finding is matched against a review comment by path plus either two distinctive keywords or one keyword within three lines of the recorded line.",
   "findings": [
     {
