@@ -6,6 +6,7 @@ import {
   jitterWait,
   MAX_PARSE_ATTEMPTS,
   MAX_RETRY_WAIT_MS,
+  PARSE_RETRY_HINT,
   shouldFailOver,
 } from "@/lib/engines/failover";
 import { buildMockItinerary } from "@/lib/engines/mock";
@@ -175,7 +176,33 @@ describe("generateWithFailover", () => {
     expect(groq.calls).toBe(0);
   });
 
-  it("does not retry a parse failure once a day chunk has been forwarded", async () => {
+  it("retries the same engine on a parse failure after a day chunk was forwarded", async () => {
+    let calls = 0;
+    const gemini: PlanEngine = {
+      id: "gemini",
+      model: "gemini-model",
+      async *generate(): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        calls += 1;
+        yield { index: 0, partial: { days: [buildMockItinerary(request).days[0]!] } };
+        if (calls === 1) throw parseFailure("gemini");
+        return resultFor("gemini");
+      },
+    };
+    const groq = fakeEngine("groq", {});
+    const forwarded: number[] = [];
+
+    const result = await generateWithFailover([gemini, groq], request, {
+      onChunk: (chunk) => forwarded.push(chunk.index),
+    });
+
+    expect(result.engineUsed).toBe("gemini");
+    expect(calls).toBe(2);
+    // The retry restarts at index 0, which is how the client knows to replace the days.
+    expect(forwarded).toEqual([0, 0]);
+    expect(groq.calls).toBe(0);
+  });
+
+  it("gives up after one mid-stream parse retry instead of switching engines", async () => {
     const gemini = fakeEngine("gemini", { chunks: 1, midStream: parseFailure("gemini") });
     const groq = fakeEngine("groq", {});
 
@@ -183,8 +210,25 @@ describe("generateWithFailover", () => {
       parseFailure: true,
     });
 
-    expect(gemini.calls).toBe(1);
+    expect(gemini.calls).toBe(MAX_PARSE_ATTEMPTS);
     expect(groq.calls).toBe(0);
+  });
+
+  it("adds the parse hint to the repair notes of a parse retry", async () => {
+    const seen: Array<string[] | undefined> = [];
+    const flaky: PlanEngine = {
+      id: "gemini",
+      model: "gemini-model",
+      async *generate(_request, options): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        seen.push(options?.repairIssues);
+        if (seen.length === 1) throw parseFailure("gemini");
+        return resultFor("gemini");
+      },
+    };
+
+    await generateWithFailover([flaky], request);
+
+    expect(seen).toEqual([undefined, [PARSE_RETRY_HINT]]);
   });
 
   it("does not retry a provider rejection that is not a parse failure", async () => {

@@ -171,6 +171,24 @@ describe("POST /api/generate", () => {
     });
   });
 
+  it("sends every day received so far in each partial frame", async () => {
+    const response = await handleGenerate(validBody, undefined, {
+      engines: [new MockProvider()],
+      store: memoryStore(),
+      parent: null,
+      flush: async () => {},
+    });
+
+    const events = await readEvents(response);
+    const dayCounts = events
+      .filter((event) => event.type === "partial")
+      .map((event) => (event.data as { days?: unknown[] }).days?.length ?? 0)
+      .slice(0, -1); // the last partial is the finished itinerary, not a streamed day
+
+    // The mock request lasts two days: each frame carries the plan so far, not one day.
+    expect(dayCounts).toEqual([1, 2]);
+  });
+
   it("runs on the mock engine with demoMode true when no provider keys are configured", async () => {
     const response = await handleGenerate(validBody, undefined, {
       env: {},
@@ -233,6 +251,46 @@ describe("POST /api/generate", () => {
     const events = await readEvents(response);
     expect(attempts).toBe(2);
     expect(events[0]).toEqual({ type: "meta", engineChain: ["gemini"] });
+    expect(events.at(-1)).toMatchObject({ type: "done", engine: "gemini", demoMode: false });
+    expect(events.some((event) => event.type === "error")).toBe(false);
+  });
+
+  it("recovers when the same engine's retry succeeds after a day already reached the client", async () => {
+    let calls = 0;
+    const flaky: PlanEngine = {
+      id: "gemini",
+      model: "gemini-model",
+      async *generate(): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        calls += 1;
+        const itinerary = buildMockItinerary(request);
+        yield { index: 0, partial: { days: [itinerary.days[0]!] } };
+        if (calls === 1) {
+          throw new EngineError("invalid_request", "No object generated", {
+            engineId: "gemini",
+            retryable: true,
+            parseFailure: true,
+          });
+        }
+        return { ...resultFor("gemini"), itinerary };
+      },
+    };
+    const store = memoryStore();
+
+    const response = await handleGenerate(validBody, undefined, {
+      engines: [flaky],
+      store,
+      parent: null,
+      flush: async () => {},
+    });
+
+    const events = await readEvents(response);
+    const dayCounts = events
+      .filter((event) => event.type === "partial")
+      .map((event) => (event.data as { days?: unknown[] }).days?.length ?? 0);
+
+    // The retry restarts the day list (1) and the finished plan replaces it (2).
+    expect(dayCounts).toEqual([1, 1, 2]);
+    expect(calls).toBe(2);
     expect(events.at(-1)).toMatchObject({ type: "done", engine: "gemini", demoMode: false });
     expect(events.some((event) => event.type === "error")).toBe(false);
   });
