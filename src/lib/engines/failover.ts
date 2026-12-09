@@ -2,8 +2,9 @@
 // Walks the engine chain in order (locked decision #13, FR-011):
 // - Advance to the next engine only on rate_limited or auth failures, and only
 //   before the first chunk has been forwarded to the client.
-// - A parse failure (the model wrote nothing usable) re-runs the same engine once
-//   when no chunk has been forwarded yet; the client never sees the retry.
+// - A parse failure (the model wrote nothing usable) re-runs the same engine once,
+//   before or after the first chunk. The retry numbers its days from 0 again, so the
+//   client redraws the plan from the retry instead of keeping a broken half-plan.
 // - After the first chunk, never switch engines; the error surfaces to the user.
 // - Retry-After is honored only when it would actually wait, with ±20% jitter.
 // - When the chain is exhausted, the mock (always last in the chain) serves the
@@ -25,6 +26,10 @@ export const MAX_RETRY_WAIT_MS = 2_000;
 
 /** Total attempts per engine when its output fails to parse: the first run + one retry. */
 export const MAX_PARSE_ATTEMPTS = 2;
+
+/** Added to the repair notes of a retry after the model's reply could not be parsed. */
+export const PARSE_RETRY_HINT =
+  "Your previous reply could not be parsed as the itinerary JSON. Return one complete, valid itinerary object.";
 
 /** Waiter injected so tests run instantly; production uses setTimeout. */
 export type Sleep = (ms: number) => Promise<void>;
@@ -74,7 +79,10 @@ export async function generateWithFailover(
       let forwarded = false;
       try {
         return await drainEngine(
-          engine.generate(request, { signal: options.signal, repairIssues: options.repairIssues }),
+          engine.generate(request, {
+            signal: options.signal,
+            repairIssues: repairIssuesForAttempt(options.repairIssues, attempt),
+          }),
           (chunk) => {
             forwarded = true;
             options.onChunk?.(chunk);
@@ -83,12 +91,16 @@ export async function generateWithFailover(
       } catch (caught) {
         const error = caught instanceof EngineError ? caught : fromAiSdkError(caught, engine.id);
 
-        // Mid-stream failures and cancellations never retry or switch engines.
-        if (forwarded || error.aborted) throw error;
+        // A cancellation has no client left and never retries or switches engines.
+        if (error.aborted) throw error;
 
-        // Nothing reached the client and the model produced unusable output: re-run the
-        // same engine once before giving up (the retry is invisible to the stream).
+        // Unusable output is a transient model problem, not a dead engine: re-run the same
+        // engine once. This is safe after days were forwarded, because the retry starts its
+        // day list again at index 0 and the client redraws the plan from it.
         if (error.parseFailure && attempt < MAX_PARSE_ATTEMPTS) continue;
+
+        // Once a chunk reached the client, the request cannot move to another engine.
+        if (forwarded) throw error;
 
         if (!shouldFailOver(error)) throw error;
 
@@ -109,6 +121,15 @@ export async function generateWithFailover(
   }
 
   throw lastError ?? new EngineError("unknown", "All engines failed", { retryable: false });
+}
+
+/** The first attempt keeps the caller's notes; a parse retry adds the parse hint. */
+function repairIssuesForAttempt(
+  issues: string[] | undefined,
+  attempt: number,
+): string[] | undefined {
+  if (attempt === 1) return issues;
+  return [...(issues ?? []), PARSE_RETRY_HINT];
 }
 
 /**

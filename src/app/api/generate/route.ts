@@ -3,7 +3,8 @@
 // (400 + issues), then emits newline-delimited JSON `meta`/`partial`/`done`/`error`
 // events. Generation runs the planner's repair loop (T008) over the failover chain
 // (T010): a 429 switches engines silently before the first chunk, and a parse failure
-// re-runs the same engine once while nothing has been forwarded. The validated
+// re-runs the same engine once. Each `partial` frame carries every day received so far,
+// so the client shows a growing plan rather than only the newest day. The validated
 // itinerary is persisted with its provenance (engine, cost, status) on the way to
 // `done`. Every engine attempt is traced via `tracedEngine` (FR-013).
 
@@ -16,7 +17,7 @@ import { isEngineError, type PlanEngine } from "@/lib/engines/types";
 import type { GenerateErrorCode, GenerateEvent } from "@/lib/generate-contract";
 import { flushTraces, startTrace } from "@/lib/observability/langfuse";
 import { tracedEngine, type GenerationParent } from "@/lib/observability/trace";
-import { TripRequest } from "@/lib/schemas/trip";
+import { TripRequest, type DayPlan } from "@/lib/schemas/trip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,6 +117,9 @@ export async function handleGenerate(
 
       let tripId: string | null = null;
       let forwarded = false;
+      // Days already sent to the client. A retried attempt starts again at index 0 and
+      // replaces this list, so the client never mixes days from two attempts.
+      let streamedDays: DayPlan[] = [];
 
       try {
         tripId = await store.start({ requestJson: JSON.stringify(request) });
@@ -126,7 +130,9 @@ export async function handleGenerate(
             repairIssues: repair?.issues,
             onChunk: (chunk) => {
               forwarded = true;
-              send({ type: "partial", data: chunk.partial });
+              if (chunk.index === 0) streamedDays = [];
+              streamedDays = [...streamedDays, ...(chunk.partial.days ?? [])];
+              send({ type: "partial", data: { ...chunk.partial, days: streamedDays } });
             },
           });
 
