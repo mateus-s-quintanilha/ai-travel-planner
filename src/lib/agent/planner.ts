@@ -72,10 +72,14 @@ export function engineRunner(engine: PlanEngine, signal?: AbortSignal): PlanRun 
     );
 }
 
-export async function planItinerary(request: TripRequest, run: PlanRun): Promise<PlannedItinerary> {
+export async function planItinerary(
+  request: TripRequest,
+  run: PlanRun,
+  initialRepair?: RepairNote,
+): Promise<PlannedItinerary> {
   const usage: EngineUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costMilliCents: 0 };
   const maxAttempts = MAX_REPAIR_ATTEMPTS + 1;
-  let repair: RepairNote | undefined;
+  let repair: RepairNote | undefined = initialRepair;
   let lastIssues: string[] = [];
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {

@@ -6,11 +6,16 @@
 // re-runs the same engine once. Each `partial` frame carries every day received so far,
 // so the client shows a growing plan rather than only the newest day. The validated
 // itinerary is persisted with its provenance (engine, cost, status) on the way to
-// `done`. Every engine attempt is traced via `tracedEngine` (FR-013).
+// `done`. Every engine attempt is traced via `tracedEngine` (FR-013). After the
+// validated plan, the Phase 2 evaluator scores it and a revision loop feeds its
+// fixes back to the planner (planWithRevisions); a judge failure keeps the plan.
 
-import { planItinerary, type PlanRun } from "@/lib/agent/planner";
+import type { PlanRun } from "@/lib/agent/planner";
 import { db } from "@/lib/db";
 import type { EngineId } from "@/lib/env";
+import { createModelJudgeRun } from "@/lib/eval/judge-model";
+import { planWithRevisions } from "@/lib/eval/revision";
+import type { JudgeRun } from "@/lib/eval/judge";
 import { generateWithFailover } from "@/lib/engines/failover";
 import { buildEngineRegistry } from "@/lib/engines/registry";
 import { isEngineError, type PlanEngine } from "@/lib/engines/types";
@@ -44,6 +49,8 @@ export interface GenerateDeps {
   /** Langfuse trace for per-attempt spans. Undefined starts one; null disables tracing. */
   parent?: GenerationParent | null;
   flush?: () => Promise<void>;
+  /** LLM judge for the revision loop. Undefined uses the first keyed engine; null disables it. */
+  judgeRun?: JudgeRun | null;
 }
 
 const prismaStore: TripStore = {
@@ -114,6 +121,10 @@ export async function handleGenerate(
             });
       const store = deps.store ?? prismaStore;
       const traceEngines = chain.map((engine) => tracedEngine(engine, parent));
+      const judgeRun =
+        deps.judgeRun !== undefined
+          ? (deps.judgeRun ?? undefined)
+          : createModelJudgeRun(deps.env ?? process.env, signal);
 
       let tripId: string | null = null;
       let forwarded = false;
@@ -136,7 +147,10 @@ export async function handleGenerate(
             },
           });
 
-        const planned = await planItinerary(request, run);
+        // planItinerary validates and repairs the plan; the revision loop then scores
+        // it and sends the evaluator's fixes back to the planner until it passes or
+        // the revision cap is reached (a judge failure keeps the valid plan).
+        const { planned } = await planWithRevisions(request, run, judgeRun);
 
         await store.complete(tripId, {
           itineraryJson: JSON.stringify(planned.itinerary),

@@ -113,6 +113,7 @@ describe("failover through POST /api/generate (T017)", () => {
       store,
       parent,
       flush: async () => {},
+      judgeRun: null,
     });
 
     expect(response.status).toBe(200);
