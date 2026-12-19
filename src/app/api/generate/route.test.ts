@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { handleGenerate, type GenerateEvent, type TripStore } from "@/app/api/generate/route";
+import { recomputeCostBreakdown } from "@/lib/budget/math";
 import type { EngineId } from "@/lib/env";
+import type { JudgeRun } from "@/lib/eval/judge";
 import { buildMockItinerary, MockProvider } from "@/lib/engines/mock";
 import {
   EngineError,
@@ -214,6 +216,7 @@ describe("POST /api/generate", () => {
       store,
       parent: null,
       flush: async () => {},
+      judgeRun: null,
     });
 
     const events = await readEvents(response);
@@ -246,6 +249,7 @@ describe("POST /api/generate", () => {
       store,
       parent: null,
       flush: async () => {},
+      judgeRun: null,
     });
 
     const events = await readEvents(response);
@@ -281,6 +285,7 @@ describe("POST /api/generate", () => {
       store,
       parent: null,
       flush: async () => {},
+      judgeRun: null,
     });
 
     const events = await readEvents(response);
@@ -308,6 +313,7 @@ describe("POST /api/generate", () => {
       store,
       parent: null,
       flush: async () => {},
+      judgeRun: null,
     });
 
     const events = await readEvents(response);
@@ -335,11 +341,122 @@ describe("POST /api/generate", () => {
       store,
       parent: null,
       flush: async () => {},
+      judgeRun: null,
     });
 
     const events = await readEvents(response);
     expect(events.at(-1)).toMatchObject({ type: "error", code: "validation_failed" });
     expect([...store.trips.values()].every((trip) => trip.status === "failed")).toBe(true);
+  });
+
+  it("revises the plan when the judge scores it below the pass mark", async () => {
+    // Budget matches the mock plan total, so the deterministic checks all score 10.
+    const mockTotal = recomputeCostBreakdown(buildMockItinerary(request), request).totalMinor;
+    const body = { ...validBody, budget: { ...validBody.budget, totalMinor: mockTotal } };
+    let engineCalls = 0;
+    const repairs: (string[] | undefined)[] = [];
+    const engine: PlanEngine = {
+      id: "gemini",
+      model: "gemini-model",
+      async *generate(_request, options): AsyncGenerator<ItineraryChunk, EngineResult, void> {
+        engineCalls += 1;
+        repairs.push(options?.repairIssues);
+        const itinerary = { ...buildMockItinerary(request), title: `Plan v${engineCalls}` };
+        yield { index: 0, partial: { days: [itinerary.days[0]!] } };
+        return { ...resultFor("gemini"), itinerary };
+      },
+    };
+    const answer = (low: boolean) => ({
+      scores: {
+        variety: { score: low ? 2 : 10, rationale: "Variety." },
+        localExperience: { score: low ? 5 : 10, rationale: "Local." },
+        scheduleFeasibility: { score: low ? 5 : 10, rationale: "Schedule." },
+      },
+      issues: low
+        ? [
+            {
+              severity: "major",
+              key: "variety",
+              dayNumber: 1,
+              description: "Two museums in one day.",
+              fix: "Day 1: swap the second museum for a market visit.",
+            },
+          ]
+        : [],
+    });
+    let judgeCalls = 0;
+    const judgeRun: JudgeRun = async () => {
+      judgeCalls += 1;
+      return answer(judgeCalls === 1);
+    };
+    const store = memoryStore();
+
+    const response = await handleGenerate(body, undefined, {
+      engines: [engine],
+      store,
+      parent: null,
+      flush: async () => {},
+      judgeRun,
+    });
+
+    const events = await readEvents(response);
+    expect(engineCalls).toBe(2);
+    expect(judgeCalls).toBe(2);
+    expect(repairs[0]).toBeUndefined();
+    expect(repairs[1]?.join("\n")).toContain("swap the second museum");
+    expect(events.some((event) => event.type === "error")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: "done", engine: "gemini", demoMode: false });
+
+    const done = events.at(-1) as { tripId: string };
+    const stored = store.trips.get(done.tripId);
+    expect(stored?.status).toBe("completed");
+    expect(JSON.parse(String(stored?.itineraryJson))).toMatchObject({
+      title: "Plan v2",
+      revision: 1,
+    });
+    // The final partial carries the revised plan, not the first one.
+    const finalPartial = events.filter((event) => event.type === "partial").at(-1);
+    expect(finalPartial).toMatchObject({ data: { title: "Plan v2", revision: 1 } });
+  });
+
+  it("keeps the plan and completes the trip when the judge fails", async () => {
+    const store = memoryStore();
+    const judgeRun: JudgeRun = async () => {
+      throw new Error("judge is down");
+    };
+
+    const response = await handleGenerate(validBody, undefined, {
+      engines: [scriptedEngine("gemini", { chunks: 1 })],
+      store,
+      parent: null,
+      flush: async () => {},
+      judgeRun,
+    });
+
+    const events = await readEvents(response);
+    expect(events.at(-1)).toMatchObject({ type: "done", engine: "gemini", demoMode: false });
+    expect(events.some((event) => event.type === "error")).toBe(false);
+    expect([...store.trips.values()][0]).toMatchObject({ status: "completed" });
+  });
+
+  it("does not call the judge when the mock engine serves the request", async () => {
+    let judgeCalls = 0;
+    const judgeRun: JudgeRun = async () => {
+      judgeCalls += 1;
+      return {};
+    };
+
+    const response = await handleGenerate(validBody, undefined, {
+      engines: [new MockProvider()],
+      store: memoryStore(),
+      parent: null,
+      flush: async () => {},
+      judgeRun,
+    });
+
+    const events = await readEvents(response);
+    expect(judgeCalls).toBe(0);
+    expect(events.at(-1)).toMatchObject({ type: "done", engine: "mock", demoMode: true });
   });
 
   it("flushes traces once the stream ends", async () => {

@@ -66,7 +66,7 @@ export function buildPlannerPrompt(request: TripRequest, repairIssues: string[])
   if (repairIssues.length > 0) {
     parts.push(
       "",
-      "Your previous answer failed validation. Fix every issue below and return the complete itinerary:",
+      "Your previous answer had problems. Fix every issue below and return the complete itinerary:",
       ...repairIssues.map((issue) => `- ${issue}`),
     );
   }

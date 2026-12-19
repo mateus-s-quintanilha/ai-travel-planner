@@ -61,7 +61,7 @@ describe("buildPlannerPrompt", () => {
 
   it("feeds repair issues back to the model as a bulleted list", () => {
     const prompt = buildPlannerPrompt(request, ["days.0.activities: Too big"]);
-    expect(prompt).toContain("failed validation");
+    expect(prompt).toContain("Your previous answer had problems.");
     expect(prompt).toContain("- days.0.activities: Too big");
   });
 });
